@@ -17,7 +17,7 @@ alter table public.product_offers
 
 create table public.manual_affiliate_link_intakes (
   id uuid primary key default gen_random_uuid(),
-  product_offer_id uuid not null references public.product_offers(id) on delete cascade,
+  product_offer_id uuid references public.product_offers(id) on delete set null,
   candidate_product_url text not null check (candidate_product_url ~* '^https://www\.jumia\.com\.ng/'),
   source_sku text not null check (source_sku ~ '^[A-Z0-9][A-Z0-9_-]{4,63}$'),
   affiliate_url text not null check (affiliate_url ~* '^https://(jmia\.io|jforce\.jumia\.com\.ng)/'),
