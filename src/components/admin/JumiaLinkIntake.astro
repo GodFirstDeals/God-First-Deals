@@ -42,21 +42,41 @@
 <script>
   import { supabase } from "../../lib/supabase";
 
+  /**
+   * @typedef {{ id: string, slug: string, sku: string | null, reference_url: string | null, status: string }} DraftProduct
+   * @typedef {{ id: string, product_id: string, affiliate_url: string | null, affiliate_program_id: string, country_id: string, product_match_status: string }} Offer
+   * @typedef {{ id: string, network: string }} Program
+   * @typedef {{ id: string, code: string }} Country
+   * @typedef {{ product_id: string, name: string, locale: string }} Translation
+   */
+
   const list = document.querySelector("#jumia-intake-list");
   const message = document.querySelector("#jumia-intake-message");
+  if (!(list instanceof HTMLElement) || !(message instanceof HTMLElement)) {
+    throw new Error("The JForce intake panel is missing required page elements.");
+  }
   let loading = false;
 
+  /** @param {string} text @param {boolean} [isError] */
   function setMessage(text, isError = false) {
     message.textContent = text;
     message.style.color = isError ? "#a14f3d" : "#8b6725";
   }
 
+  /**
+   * @param {HTMLFormElement} form
+   * @param {string} labelText
+   * @param {string} name
+   * @param {string | null} value
+   * @param {string} [type]
+   * @param {string} [placeholder]
+   */
   function addField(form, labelText, name, value, type = "text", placeholder = "") {
     const wrapper = document.createElement("div");
     wrapper.className = "intake-field";
     const label = document.createElement("label");
     const input = document.createElement("input");
-    const id = "jumia-" + name + "-" + form.dataset.offerId;
+    const id = "jumia-" + name + "-" + (form.dataset.offerId || "new");
     label.htmlFor = id;
     label.textContent = labelText;
     input.id = id;
@@ -70,10 +90,20 @@
     form.append(wrapper);
   }
 
+  /**
+   * @param {DraftProduct[]} products
+   * @param {Translation[]} translations
+   * @param {Offer[]} offers
+   * @param {Program[]} programs
+   * @param {Country[]} countries
+   */
   function renderCards(products, translations, offers, programs, countries) {
     list.replaceChildren();
+    /** @type {Map<string, Program>} */
     const programById = new Map(programs.map((item) => [item.id, item]));
+    /** @type {Map<string, Country>} */
     const countryById = new Map(countries.map((item) => [item.id, item]));
+    /** @type {Map<string, Translation>} */
     const translationByProduct = new Map();
     for (const translation of translations) {
       if (!translationByProduct.has(translation.product_id)) {
@@ -95,6 +125,7 @@
       return;
     }
 
+    /** @type {Map<string, DraftProduct>} */
     const productById = new Map(products.map((item) => [item.id, item]));
     for (const offer of jumiaOffers) {
       const product = productById.get(offer.product_id);
@@ -146,26 +177,30 @@
         return;
       }
 
-      const { data: products, error: productError } = await supabase.from("products")
+      const { data: productData, error: productError } = await supabase.from("products")
         .select("id,slug,sku,reference_url,status")
         .eq("status", "draft")
         .order("created_at", { ascending: false });
       if (productError) throw new Error("Could not load draft products.");
-      if (!products?.length) {
+      /** @type {DraftProduct[]} */
+      const products = productData || [];
+      if (!products.length) {
         list.replaceChildren();
         setMessage("There are no draft products awaiting review.");
         return;
       }
 
       const productIds = products.map((item) => item.id);
-      const { data: offers, error: offerError } = await supabase.from("product_offers")
+      const { data: offerData, error: offerError } = await supabase.from("product_offers")
         .select("id,product_id,affiliate_url,affiliate_program_id,country_id,product_match_status")
         .in("product_id", productIds)
         .eq("is_active", true);
       if (offerError) throw new Error("Could not load product offers.");
+      /** @type {Offer[]} */
+      const offers = offerData || [];
 
-      const programIds = [...new Set((offers || []).map((item) => item.affiliate_program_id))];
-      const countryIds = [...new Set((offers || []).map((item) => item.country_id))];
+      const programIds = [...new Set(offers.map((item) => item.affiliate_program_id))];
+      const countryIds = [...new Set(offers.map((item) => item.country_id))];
       const [translationResult, programResult, countryResult] = await Promise.all([
         supabase.from("product_translations").select("product_id,name,locale")
           .in("product_id", productIds),
@@ -180,7 +215,13 @@
         throw new Error("Could not load product names or affiliate program details.");
       }
 
-      renderCards(products, translationResult.data || [], offers || [], programResult.data || [], countryResult.data || []);
+      /** @type {Translation[]} */
+      const translations = translationResult.data || [];
+      /** @type {Program[]} */
+      const programs = programResult.data || [];
+      /** @type {Country[]} */
+      const countries = countryResult.data || [];
+      renderCards(products, translations, offers, programs, countries);
       setMessage("Paste each original product URL and its matching JForce link. A mismatch is logged and rejected.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not load JForce link intake.", true);
@@ -189,6 +230,12 @@
     }
   }
 
+  /**
+   * @param {SubmitEvent} event
+   * @param {HTMLFormElement} form
+   * @param {HTMLParagraphElement} result
+   * @param {HTMLButtonElement} submit
+   */
   async function submitIntake(event, form, result, submit) {
     event.preventDefault();
     if (submit.disabled) return;
@@ -223,7 +270,7 @@
       }
 
       const { data: intakeId, error: saveError } = await supabase.rpc("record_jumia_manual_link_intake", {
-        p_offer_id: form.dataset.offerId,
+        p_offer_id: form.dataset.offerId || "",
         p_candidate_url: candidateUrl,
         p_sku: sku,
         p_affiliate_url: affiliateUrl,
