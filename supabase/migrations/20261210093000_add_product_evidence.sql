@@ -1,4 +1,6 @@
+
 begin;
+
 -- =========================================================
 -- 1. PRODUCT AND SELLER EVIDENCE
 -- Each row is a historical observation, not an overwrite.
@@ -48,15 +50,17 @@ create index product_source_evidence_program_idx
 
 -- =========================================================
 -- 2. COUNTRY-SPECIFIC OFFER EVIDENCE
--- Unknown values remain NULL; they are never assumed true.
+-- Ensure evidence country matches the offer country.
 -- =========================================================
+
+alter table public.product_offers
+  add constraint product_offers_id_country_unique
+  unique (id, country_id);
 
 create table public.offer_country_evidence (
   id uuid primary key default gen_random_uuid(),
-  product_offer_id uuid not null
-    references public.product_offers(id) on delete cascade,
-  country_id uuid not null
-    references public.countries(id) on delete restrict,
+  product_offer_id uuid not null,
+  country_id uuid not null,
   in_stock boolean,
   delivery_available boolean,
   delivery_information jsonb not null default '{}'::jsonb
@@ -83,8 +87,12 @@ create table public.offer_country_evidence (
   check (expires_at is null or expires_at > observed_at),
   check (
     verification_status <> 'verified'
-    or verified_at is not null
-  )
+    or (verified_at is not null and source_name <> '')
+  ),
+  constraint offer_country_evidence_offer_country_fk
+    foreign key (product_offer_id, country_id)
+    references public.product_offers(id, country_id)
+    on delete cascade
 );
 
 create index offer_country_evidence_offer_country_idx
@@ -125,6 +133,7 @@ create table public.product_image_evidence (
     verification_status <> 'verified'
     or (
       verified_at is not null
+      and source_name <> ''
       and authorization_status = 'authorized'
       and relevance_status = 'relevant'
       and image_valid = true
@@ -159,7 +168,7 @@ create table public.product_description_evidence (
   check (expires_at is null or expires_at > observed_at),
   check (
     verification_status <> 'verified'
-    or verified_at is not null
+    or (verified_at is not null and source_name <> '')
   )
 );
 
@@ -171,6 +180,7 @@ create index product_description_evidence_product_locale_idx
 -- =========================================================
 -- 5. PRICE HISTORY VERIFICATION
 -- Existing records remain present and default to unverified.
+-- Verified prices must have a timestamp and evidence URL.
 -- =========================================================
 
 alter table public.price_history
@@ -184,7 +194,11 @@ alter table public.price_history
   add constraint price_history_verified_has_timestamp
     check (
       verification_status <> 'verified'
-      or verified_at is not null
+      or (
+        verified_at is not null
+        and evidence_url is not null
+        and evidence_url <> ''
+      )
     );
 
 create index price_history_verification_idx
@@ -213,7 +227,6 @@ create policy "Admins can insert product source evidence"
   for insert to authenticated
   with check (public.is_admin());
 
-
 create policy "Admins can read offer country evidence"
   on public.offer_country_evidence
   for select to authenticated
@@ -223,7 +236,6 @@ create policy "Admins can insert offer country evidence"
   on public.offer_country_evidence
   for insert to authenticated
   with check (public.is_admin());
-
 
 create policy "Admins can read product image evidence"
   on public.product_image_evidence
@@ -235,7 +247,6 @@ create policy "Admins can insert product image evidence"
   for insert to authenticated
   with check (public.is_admin());
 
-
 create policy "Admins can read product description evidence"
   on public.product_description_evidence
   for select to authenticated
@@ -246,7 +257,6 @@ create policy "Admins can insert product description evidence"
   for insert to authenticated
   with check (public.is_admin());
 
-
 grant select, insert on public.product_source_evidence,
   public.offer_country_evidence,
   public.product_image_evidence,
@@ -254,4 +264,3 @@ grant select, insert on public.product_source_evidence,
   to authenticated;
 
 commit;
-
