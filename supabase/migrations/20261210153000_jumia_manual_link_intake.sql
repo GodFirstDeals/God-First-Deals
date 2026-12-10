@@ -86,7 +86,7 @@ begin
     raise exception 'Administrator access is required.';
   end if;
 
-  if p_match_status not in ('matched', 'rejected', 'unverified') then
+  if p_match_status is null or p_match_status not in ('matched', 'rejected', 'unverified') then
     raise exception 'Unsupported product match status.';
   end if;
 
