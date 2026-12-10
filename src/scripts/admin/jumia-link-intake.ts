@@ -38,6 +38,7 @@ import { supabase } from "../../lib/supabase";
   const list = requireElement<HTMLDivElement>("#jumia-intake-list");
   const message = requireElement<HTMLParagraphElement>("#jumia-intake-message");
   let loading = false;
+  let reloadRequested = false;
 
   function setMessage(text: string, isError = false) {
     message.textContent = text;
@@ -142,7 +143,10 @@ import { supabase } from "../../lib/supabase";
   }
 
   async function loadOffers() {
-    if (loading) return;
+    if (loading) {
+      reloadRequested = true;
+      return;
+    }
     loading = true;
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -206,6 +210,10 @@ import { supabase } from "../../lib/supabase";
       setMessage(error instanceof Error ? error.message : "Could not load JForce link intake.", true);
     } finally {
       loading = false;
+      if (reloadRequested) {
+        reloadRequested = false;
+        void loadOffers();
+      }
     }
   }
 
@@ -275,7 +283,7 @@ import { supabase } from "../../lib/supabase";
   }
 
   supabase.auth.onAuthStateChange((event, session) => {
-    if (session && event !== "SIGNED_OUT") void loadOffers();
+    if (session && event !== "SIGNED_OUT") queueMicrotask(() => void loadOffers());
     if (event === "SIGNED_OUT") {
       panel.hidden = true;
       list.replaceChildren();
