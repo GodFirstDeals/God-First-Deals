@@ -70,9 +70,10 @@
     form.append(wrapper);
   }
 
-  function renderCards(products, translations, offers, programs) {
+  function renderCards(products, translations, offers, programs, countries) {
     list.replaceChildren();
     const programById = new Map(programs.map((item) => [item.id, item]));
+    const countryById = new Map(countries.map((item) => [item.id, item]));
     const translationByProduct = new Map();
     for (const translation of translations) {
       if (!translationByProduct.has(translation.product_id)) {
@@ -82,7 +83,8 @@
 
     const jumiaOffers = offers.filter((offer) => {
       const program = programById.get(offer.affiliate_program_id);
-      return String(program?.network || "").toLowerCase() === "jumia";
+      return String(program?.network || "").toLowerCase() === "jumia" &&
+        countryById.get(offer.country_id)?.code === "NG";
     });
 
     if (!jumiaOffers.length) {
@@ -163,18 +165,22 @@
       if (offerError) throw new Error("Could not load product offers.");
 
       const programIds = [...new Set((offers || []).map((item) => item.affiliate_program_id))];
-      const [translationResult, programResult] = await Promise.all([
+      const countryIds = [...new Set((offers || []).map((item) => item.country_id))];
+      const [translationResult, programResult, countryResult] = await Promise.all([
         supabase.from("product_translations").select("product_id,name,locale")
           .in("product_id", productIds),
         programIds.length
           ? supabase.from("affiliate_programs").select("id,network").in("id", programIds)
           : Promise.resolve({ data: [], error: null }),
+        countryIds.length
+          ? supabase.from("countries").select("id,code").in("id", countryIds)
+          : Promise.resolve({ data: [], error: null }),
       ]);
-      if (translationResult.error || programResult.error) {
+      if (translationResult.error || programResult.error || countryResult.error) {
         throw new Error("Could not load product names or affiliate program details.");
       }
 
-      renderCards(products, translationResult.data || [], offers || [], programResult.data || []);
+      renderCards(products, translationResult.data || [], offers || [], programResult.data || [], countryResult.data || []);
       setMessage("Paste each original product URL and its matching JForce link. A mismatch is logged and rejected.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not load JForce link intake.", true);
