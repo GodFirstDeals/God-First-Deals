@@ -1,4 +1,6 @@
-
+import {
+  validateDraftProductsForCountry,
+} from "../src/lib/autobot/supabase-service.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -191,4 +193,73 @@ test("rejects missing product rating instead of assuming approval", () => {
   Reflect.deleteProperty(product, 'rating');
 
   failedGate(product, "product_rating");
+});
+
+// SECURITY TEST 15: Reject a missing Supabase client.
+test("rejects validation when no Supabase client is provided", async () => {
+  await assert.rejects(
+    () => validateDraftProductsForCountry("NG"),
+    /An authenticated Supabase client is required/
+  );
+});
+
+// SECURITY TEST 16: Reject an invalid country code.
+test("rejects an invalid country code", async () => {
+  const client = {
+    rpc: async () => ({ data: true, error: null }),
+    from: () => {
+      throw new Error("Database should not be queried");
+    },
+  };
+
+  await assert.rejects(
+    () => validateDraftProductsForCountry("Nigeria", client),
+    /valid uppercase two-letter country code/
+  );
+});
+
+// SECURITY TEST 17: Reject users who are not administrators.
+test("rejects non-admin users before reading database records", async () => {
+  let databaseQueries = 0;
+
+  const client = {
+    rpc: async (functionName) => {
+      assert.equal(functionName, "is_admin");
+      return { data: false, error: null };
+    },
+    from: () => {
+      databaseQueries += 1;
+      throw new Error("Database access must not happen");
+    },
+  };
+
+  await assert.rejects(
+    () => validateDraftProductsForCountry("NG", client),
+    /Administrator access is required/
+  );
+
+  assert.equal(databaseQueries, 0);
+});
+
+// SECURITY TEST 18: Stop if administrator verification fails.
+test("stops when administrator verification returns an error", async () => {
+  let databaseQueries = 0;
+
+  const client = {
+    rpc: async () => ({
+      data: null,
+      error: { message: "Permission check failed" },
+    }),
+    from: () => {
+      databaseQueries += 1;
+      throw new Error("Database access must not happen");
+    },
+  };
+
+  await assert.rejects(
+    () => validateDraftProductsForCountry("NG", client),
+    /Could not verify administrator access: Permission check failed/
+  );
+
+  assert.equal(databaseQueries, 0);
 });
