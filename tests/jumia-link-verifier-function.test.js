@@ -1,0 +1,145 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { onRequestPost } from "../functions/api/admin/jumia-link/verify.js";
+
+const env = {
+  SITE_ORIGIN: "https://godfirstdeals.com",
+  SUPABASE_URL: "https://project.supabase.co",
+  SUPABASE_PUBLISHABLE_KEY: "public-test-key",
+};
+
+function request(body, overrides = {}) {
+  return new Request("https://godfirstdeals.com/api/admin/jumia-link/verify", {
+    method: "POST",
+    headers: {
+      origin: env.SITE_ORIGIN,
+      authorization: "Bearer test-session-token",
+      "content-type": "application/json",
+      ...overrides,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+function mockAdminAndRedirect(destination, admin = true) {
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "admin-user" });
+    if (url.endsWith("/rest/v1/rpc/is_admin")) return Response.json(admin);
+    if (url === "https://jmia.io/yUsJkjy") {
+      return new Response(null, { status: 302, headers: { location: destination } });
+    }
+    if (url.startsWith("https://www.jumia.com.ng/")) {
+      return new Response("product page", { status: 200 });
+    }
+    return new Response("not found", { status: 404 });
+  };
+  return calls;
+}
+
+test("rejects cross-origin requests before authentication or outbound fetch", async () => {
+  const original = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({}); };
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: "https://www.jumia.com.ng/product-mpg11965909.html",
+        affiliateUrl: "https://jmia.io/yUsJkjy",
+      }, { origin: "https://evil.example" }),
+      env,
+    });
+    assert.equal(response.status, 403);
+    assert.equal(called, false);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("matches the resolved product but leaves tracking and publication disabled", async () => {
+  const original = globalThis.fetch;
+  const calls = mockAdminAndRedirect("https://www.jumia.com.ng/power-bank-mpg11965909.html");
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: "https://www.jumia.com.ng/another-title-mpg11965909.html",
+        affiliateUrl: "https://jmia.io/yUsJkjy",
+      }),
+      env,
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.status, "matched_pending_tracking_verification");
+    assert.equal(body.matches, true);
+    assert.equal(body.trackingStatus, "unverified");
+    assert.equal(body.publicationEnabled, false);
+    assert.equal(calls.length, 4);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("rejects a link that resolves to another Jumia product", async () => {
+  const original = globalThis.fetch;
+  mockAdminAndRedirect("https://www.jumia.com.ng/other-product-mpg99999999.html");
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: "https://www.jumia.com.ng/power-bank-mpg11965909.html",
+        affiliateUrl: "https://jmia.io/yUsJkjy",
+      }),
+      env,
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.status, "rejected");
+    assert.equal(body.matches, false);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("does not follow redirects to unapproved hosts", async () => {
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "admin-user" });
+    if (url.endsWith("/rest/v1/rpc/is_admin")) return Response.json(true);
+    return new Response(null, { status: 302, headers: { location: "https://evil.example/collect" } });
+  };
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: "https://www.jumia.com.ng/power-bank-mpg11965909.html",
+        affiliateUrl: "https://jmia.io/yUsJkjy",
+      }),
+      env,
+    });
+    assert.equal(response.status, 422);
+    assert.equal(calls.some((url) => url.includes("evil.example")), false);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("denies signed-in users who are not administrators", async () => {
+  const original = globalThis.fetch;
+  const calls = mockAdminAndRedirect("https://www.jumia.com.ng/power-bank-mpg11965909.html", false);
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: "https://www.jumia.com.ng/power-bank-mpg11965909.html",
+        affiliateUrl: "https://jmia.io/yUsJkjy",
+      }),
+      env,
+    });
+    assert.equal(response.status, 403);
+    assert.equal(calls.length, 2);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
