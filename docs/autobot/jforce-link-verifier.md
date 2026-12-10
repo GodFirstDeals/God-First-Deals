@@ -64,6 +64,31 @@ affiliate provider. The endpoint is not a tracking/commission test. Tracking
 must remain unverified until a provider-approved verification method is
 available.
 
+## Administrator dashboard workflow
+
+The `/admin/autobot` page includes a Jumia / JForce manual intake panel. It
+lists active Nigerian Jumia offers attached to draft products. For each row,
+the administrator supplies the Jumia SKU, the original product URL and the
+JForce-generated affiliate URL.
+
+On a successful product-ID match, the dashboard calls the audited
+`record_jumia_manual_link_intake` database function. In one transaction it:
+- saves the original product URL and SKU on the draft product;
+- saves the submitted JForce URL and resolved destination on the offer;
+- keeps `link_validation_status` as `unchecked`;
+- records the product match as matched, without claiming tracking verification;
+- writes an append-only intake history row.
+
+A mismatched destination is recorded as rejected and does not replace the
+offer's current affiliate URL. Unresolvable links remain unsaved and unverified.
+The history table is admin-readable only; direct client writes are revoked.
+The database function rechecks the URL host patterns and product identifiers
+before recording a match.
+
+Existing drafts without a saved original product URL or SKU require the
+administrator to supply those values. The dashboard does not invent them or
+fetch Jumia product pages to fill missing details.
+
 ## Operational controls still required
 
 Configure Cloudflare rate limiting for this route before broad use. Monitor
