@@ -29,7 +29,12 @@ jobs:
       - name: Upgrade Astro and official integrations
         run: npm install --save-exact astro@7.4.14 @astrojs/check@0.9.12 @astrojs/sitemap@3.7.5 typescript@6.0.3
 
-      - name: Apply compatible transitive security updates
+      - name: Upgrade the vulnerable selector dependency chain to patched majors
+        run: |
+          npm pkg set 'overrides.css-select=7.0.0' 'overrides.css-what=8.1.0'
+          npm install
+
+      - name: Apply remaining compatible transitive security updates
         run: npm audit fix
 
       - name: Verify Astro project types and configuration
