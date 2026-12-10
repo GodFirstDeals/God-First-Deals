@@ -45,7 +45,7 @@ function isValidHistoricalPrice(item, now, currency) {
   return Number.isFinite(observedAt) &&
     observedAt <= now &&
     Number.isFinite(verifiedAt) &&
-    verifiedAt <= observedAt &&
+    verifiedAt <= now &&
     (expiresAt === null || (Number.isFinite(expiresAt) && expiresAt > observedAt));
 }
 
