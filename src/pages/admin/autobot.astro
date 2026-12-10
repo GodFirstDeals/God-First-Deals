@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
 ---
 <BaseLayout title="Autobot dry-run | God First Deals" description="Private administrator tool for reviewing product evidence and autobot validation results.">
   <main id="main" class="shell admin-shell">
@@ -37,6 +38,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       <p id="run-message" class="message" role="status" aria-live="polite"></p>
       <div id="results" class="results-area" aria-live="polite"></div>
     </section>
+    <JumiaLinkIntake />
     <p class="disclaimer">A pass means <strong>approved for human publication review</strong> only. It does not publish a product or authorize automatic publication.</p>
   </main>
 </BaseLayout>
