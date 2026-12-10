@@ -26,12 +26,17 @@ import { supabase } from "../../lib/supabase";
     reason?: string;
   };
 
-  const panel = document.querySelector<HTMLElement>("#jumia-link-intake");
-  const list = document.querySelector<HTMLDivElement>("#jumia-intake-list");
-  const message = document.querySelector<HTMLParagraphElement>("#jumia-intake-message");
-  if (!panel || !list || !message) {
-    throw new Error("The JForce intake panel is missing required page elements.");
+  function requireElement<T extends HTMLElement>(selector: string): T {
+    const element = document.querySelector<T>(selector);
+    if (!element) {
+      throw new Error("The JForce intake panel is missing " + selector + ".");
+    }
+    return element;
   }
+
+  const panel = requireElement<HTMLElement>("#jumia-link-intake");
+  const list = requireElement<HTMLDivElement>("#jumia-intake-list");
+  const message = requireElement<HTMLParagraphElement>("#jumia-intake-message");
   let loading = false;
 
   function setMessage(text: string, isError = false) {
