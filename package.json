@@ -11,10 +11,14 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@astrojs/check": "^0.9.4",
-    "@astrojs/sitemap": "^3.2.1",
+    "@astrojs/check": "0.9.12",
+    "@astrojs/sitemap": "3.7.5",
     "@supabase/supabase-js": "^2.119.0",
-    "astro": "^5.1.1",
-    "typescript": "^5.7.2"
+    "astro": "7.4.14",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "css-select": "7.0.0",
+    "css-what": "8.1.0"
   }
 }
