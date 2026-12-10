@@ -1,0 +1,73 @@
+# Protected JForce destination verifier
+
+Cloudflare Pages serves the handler at
+`POST /api/admin/jumia-link/verify` from
+`functions/api/admin/jumia-link/verify.js`.
+
+## Runtime configuration
+
+Set these variables in the Cloudflare Pages project's **Production** and
+**Preview** environment settings before using the endpoint:
+
+- `SITE_ORIGIN`: exact public origin, e.g. `https://godfirstdeals.com`
+  (no trailing slash).
+- `SUPABASE_URL`: the project's HTTPS Supabase URL.
+- `SUPABASE_PUBLISHABLE_KEY`: the project's publishable/anon key.
+
+The endpoint never accepts a service-role key. It validates the caller's
+Supabase access token with Auth, then calls the existing `is_admin` RPC using
+that same user's token. Missing configuration fails closed. Do not put secrets
+in browser code or commit them to Git.
+
+## Request
+
+The caller must be signed in as a registered administrator and send a
+same-origin JSON POST with a bearer access token:
+
+```json
+{
+  "candidateUrl": "https://www.jumia.com.ng/example-mpg11965909.html",
+  "affiliateUrl": "https://jmia.io/example"
+}
+```
+
+## Redirect restrictions
+
+- HTTPS only; exact initial hosts: `jmia.io` and `jforce.jumia.com.ng`.
+- Every redirect is requested manually; automatic redirect following is off.
+- Each redirect must remain on the exact allowlist; final response must be
+  HTTP 200 from `www.jumia.com.ng`.
+- Maximum five redirects; each network operation has a seven-second timeout.
+- No caller-supplied destination host is fetched.
+- The handler does not download or parse product-page HTML.
+- Candidate and resolved URL must contain the same recognized Jumia product ID.
+
+This is deliberately fail-closed. Redirects to other Jumia country domains,
+third-party tracking domains, or other hosts are not accepted; the allowlist
+must be reviewed before any expansion. Cloudflare's outbound fetch runtime
+controls DNS resolution; this handler does not claim DNS pinning or independent
+IP-level validation. It avoids arbitrary URL fetching by accepting only fixed
+provider hosts and rejecting every redirect outside that allowlist.
+
+## What a successful result means
+
+A successful result is only
+`matched_pending_tracking_verification`. It confirms the final URL's
+recognized product identifier matches the candidate. It does **not** prove that
+JForce owns the short link, that commission attribution is working, or that
+the product's price, seller, stock, description, image rights, delivery, tax,
+or country eligibility is verified. It never writes to Supabase and never
+publishes a product.
+
+The endpoint's GET request to the short link may register a click with the
+affiliate provider. The endpoint is not a tracking/commission test. Tracking
+must remain unverified until a provider-approved verification method is
+available.
+
+## Operational controls still required
+
+Configure Cloudflare rate limiting for this route before broad use. Monitor
+failed requests. Keep the redirect allowlist narrow. Do not expose this route
+as an unauthenticated public link checker. The current static site dashboard
+does not yet call this endpoint; UI integration and a persisted, audited
+manual-link queue are separate steps.
