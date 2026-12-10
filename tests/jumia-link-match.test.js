@@ -19,11 +19,11 @@ test("different product ID is rejected", () => {
   });
   assert.equal(result.accepted, false);
   assert.equal(result.status, "rejected");
-  assert.match(result.reason, /different Jumia product/);
+  assert.match(result.reason ?? "", /different Jumia product/);
 });
 
 test("a link without a resolved destination stays awaiting verification", () => {
-  const result = assessJumiaManualLink({ candidateUrl: candidate, affiliateUrl: "https://jmia.io/yUsJkjy" });
+  const result = assessJumiaManualLink({ candidateUrl: candidate, affiliateUrl: "https://jmia.io/yUsJkjy", resolvedDestinationUrl: null });
   assert.equal(result.accepted, true);
   assert.equal(result.status, "awaiting_destination_verification");
   assert.equal(result.matches, false);
