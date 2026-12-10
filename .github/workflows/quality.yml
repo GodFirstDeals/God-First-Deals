@@ -1,4 +1,3 @@
-
 name: Quality checks
 
 on:
@@ -6,12 +5,13 @@ on:
     branches:
       - main
       - qa/pre-deployment-review
+      - codespace-super-spork-xr44g9g9rg5x3vqpq
   pull_request:
     branches:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   quality:
@@ -22,13 +22,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Check package files
@@ -36,19 +34,11 @@ jobs:
           test -f package.json
           test -f package-lock.json
 
-      - name: Sync package lock
-        run: npm install --package-lock-only --ignore-scripts
-
-      - name: Save updated lockfile
-        run: |
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add package-lock.json
-              git commit -m "chore: sync package lock" || echo "No lockfile changes"
-              git push origin HEAD:${{ github.head_ref || github.ref_name }}
-    
       - name: Install dependencies
         run: npm ci
+
+      - name: Enforce dependency security audit
+        run: npm audit --audit-level=low
 
       - name: Check Astro project
         run: npm run check
@@ -58,3 +48,30 @@ jobs:
 
       - name: Run product tests
         run: npm test
+
+      - name: Report dependency vulnerabilities
+        shell: bash
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node --input-type=commonjs - "$RUNNER_TEMP/npm-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          console.log('DEPENDENCY AUDIT SUMMARY');
+          console.log(JSON.stringify({ counts, totalDependencies: report.metadata?.dependencies }, null, 2));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              installedDependencyPaths: item.nodes,
+              affectedRange: item.range,
+              advisories: (item.via ?? []).filter(v => typeof v === 'object').map(v => ({
+                title: v.title,
+                url: v.url,
+                range: v.range
+              })),
+              fixAvailable: item.fixAvailable
+            }));
+          }
+          NODE
