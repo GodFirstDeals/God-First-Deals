@@ -57,7 +57,7 @@ export function prepareJumiaManualAffiliateLink(input) {
     errors.push("productTitle must be text no longer than 180 characters.");
   }
 
-  if (errors.length) {
+  if (errors.length || !productUrl || !affiliateUrl) {
     return {
       accepted: false,
       errors,
