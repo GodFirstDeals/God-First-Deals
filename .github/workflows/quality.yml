@@ -1,4 +1,3 @@
-
 name: Quality checks
 
 on:
@@ -46,3 +45,30 @@ jobs:
 
       - name: Run product tests
         run: npm test
+
+      - name: Report dependency vulnerabilities
+        shell: bash
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node --input-type=commonjs - "$RUNNER_TEMP/npm-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          console.log('DEPENDENCY AUDIT SUMMARY');
+          console.log(JSON.stringify({ counts, totalDependencies: report.metadata?.dependencies }, null, 2));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              installedDependencyPaths: item.nodes,
+              affectedRange: item.range,
+              advisories: (item.via ?? []).filter(v => typeof v === 'object').map(v => ({
+                title: v.title,
+                url: v.url,
+                range: v.range
+              })),
+              fixAvailable: item.fixAvailable
+            }));
+          }
+          NODE
