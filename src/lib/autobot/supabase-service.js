@@ -1,26 +1,5 @@
 
-import { supabase } from '../supabase.js';
 import { validateProduct } from './validation.js';
-
-function getDescription(translation) {
-  if (!translation) return '';
-
-  return (
-    translation.description ??
-    translation.product_description ??
-    translation.short_description ??
-    ''
-  );
-}
-
-function getTitle(translation, product) {
-  return (
-    translation?.name ??
-    translation?.title ??
-    translation?.product_name ??
-    product.slug
-  );
-}
 
 function groupBy(items, key) {
   return items.reduce((groups, item) => {
@@ -28,7 +7,7 @@ function groupBy(items, key) {
     if (!groups[value]) groups[value] = [];
     groups[value].push(item);
     return groups;
-  }, {});
+  }, Object.create(null));
 }
 
 async function fetchRows(table, query) {
@@ -42,23 +21,41 @@ async function fetchRows(table, query) {
 }
 
 /**
- * Read draft products and evaluate them for one country.
- * This function does not write to or publish anything in Supabase.
+ * Read and validate draft products for one country.
+ * This function does not publish or modify database records.
  *
- * @param {string} targetCountry Two-letter country code, e.g. NG.
+ * Requires an authenticated administrator Supabase client.
+ * Never expose a service-role key in browser code.
  */
-export async function validateDraftProductsForCountry(targetCountry) {
+export async function validateDraftProductsForCountry(targetCountry, client) {
   if (
     typeof targetCountry !== 'string' ||
     !/^[A-Z]{2}$/.test(targetCountry)
   ) {
-    throw new Error('Provide a valid two-letter country code, e.g. NG.');
+    throw new Error('Provide a valid uppercase two-letter country code, e.g. NG.');
+  }
+
+  if (
+    !client ||
+    typeof client.from !== 'function' ||
+    typeof client.rpc !== 'function'
+  ) {
+    throw new Error('An authenticated Supabase client is required.');
+  }
+
+  const { data: isAdmin, error: adminError } = await client.rpc('is_admin');
+
+  if (adminError) {
+    throw new Error(`Could not verify administrator access: ${adminError.message}`);
+  }
+
+  if (isAdmin !== true) {
+    throw new Error('Administrator access is required to validate draft products.');
   }
 
   const countries = await fetchRows(
     'countries',
-    supabase
-      .from('countries')
+    client.from('countries')
       .select('*')
       .eq('code', targetCountry)
       .eq('is_active', true)
@@ -72,8 +69,7 @@ export async function validateDraftProductsForCountry(targetCountry) {
 
   const products = await fetchRows(
     'products',
-    supabase
-      .from('products')
+    client.from('products')
       .select('*')
       .eq('status', 'draft')
   );
@@ -82,6 +78,8 @@ export async function validateDraftProductsForCountry(targetCountry) {
     return {
       country: targetCountry,
       total: 0,
+      approvedForReview: 0,
+      heldOrRejected: 0,
       results: [],
     };
   }
@@ -91,8 +89,7 @@ export async function validateDraftProductsForCountry(targetCountry) {
   const [offers, images, translations] = await Promise.all([
     fetchRows(
       'product_offers',
-      supabase
-        .from('product_offers')
+      client.from('product_offers')
         .select('*')
         .in('product_id', productIds)
         .eq('country_id', country.id)
@@ -100,8 +97,7 @@ export async function validateDraftProductsForCountry(targetCountry) {
     ),
     fetchRows(
       'product_images',
-      supabase
-        .from('product_images')
+      client.from('product_images')
         .select('*')
         .in('product_id', productIds)
         .eq('is_active', true)
@@ -109,29 +105,25 @@ export async function validateDraftProductsForCountry(targetCountry) {
     ),
     fetchRows(
       'product_translations',
-      supabase
-        .from('product_translations')
+      client.from('product_translations')
         .select('*')
         .in('product_id', productIds)
     ),
   ]);
 
   const offerIds = offers.map((offer) => offer.id);
-  const programIds = [...new Set(offers.map((offer) => offer.affiliate_program_id))];
-  const accountIds = [
-    ...new Set(
-      offers
-        .map((offer) => offer.affiliate_account_id)
-        .filter(Boolean)
-    ),
-  ];
+  const programIds = [...new Set(
+    offers.map((offer) => offer.affiliate_program_id)
+  )];
+  const accountIds = [...new Set(
+    offers.map((offer) => offer.affiliate_account_id).filter(Boolean)
+  )];
 
   const [priceHistory, programs, accounts] = await Promise.all([
     offerIds.length
       ? fetchRows(
           'price_history',
-          supabase
-            .from('price_history')
+          client.from('price_history')
             .select('*')
             .in('product_offer_id', offerIds)
             .order('observed_at', { ascending: true })
@@ -141,8 +133,7 @@ export async function validateDraftProductsForCountry(targetCountry) {
     programIds.length
       ? fetchRows(
           'affiliate_programs',
-          supabase
-            .from('affiliate_programs')
+          client.from('affiliate_programs')
             .select('*')
             .in('id', programIds)
         )
@@ -151,8 +142,7 @@ export async function validateDraftProductsForCountry(targetCountry) {
     accountIds.length
       ? fetchRows(
           'affiliate_accounts',
-          supabase
-            .from('affiliate_accounts')
+          client.from('affiliate_accounts')
             .select('*')
             .in('id', accountIds)
         )
@@ -167,16 +157,20 @@ export async function validateDraftProductsForCountry(targetCountry) {
   const programById = Object.fromEntries(
     programs.map((program) => [program.id, program])
   );
-
   const accountById = Object.fromEntries(
     accounts.map((account) => [account.id, account])
   );
 
   const results = products.map((product) => {
-    const productTranslations =
-      translationsByProduct[product.id] ?? [];
+    const productTranslations = translationsByProduct[product.id] ?? [];
 
-    const translation = productTranslations[0] ?? null;
+    const translation =
+      productTranslations.find(
+        (item) => item.locale === country.default_locale
+      ) ??
+      productTranslations[0] ??
+      null;
+
     const productOffers = offersByProduct[product.id] ?? [];
     const productImages = imagesByProduct[product.id] ?? [];
 
@@ -186,20 +180,20 @@ export async function validateDraftProductsForCountry(targetCountry) {
       const offerHistory = historyByOffer[offer.id] ?? [];
 
       return {
-        country: targetCountry,
+        countryCode: targetCountry,
         verified: false,
         inStock: offer.availability === 'in_stock',
         deliverable: false,
-        price: offer.price,
+        price: offer.price === null ? null : Number(offer.price),
         currency: offer.currency_code,
-        affiliateUrl: offer.affiliate_url,
+        affiliateUrl: offer.affiliate_url ?? '',
         affiliateLinkVerified:
           offer.link_validation_status === 'valid' &&
           Boolean(offer.link_validated_at),
         network: program?.network ?? '',
         affiliateAccountActive: account?.status === 'active',
         priceHistory: offerHistory.map((entry) => ({
-          price: entry.price,
+          price: Number(entry.price),
           currency: entry.currency_code,
           observedAt: entry.observed_at,
           verified: false,
@@ -212,8 +206,8 @@ export async function validateDraftProductsForCountry(targetCountry) {
     const validationProduct = {
       id: product.id,
       slug: product.slug,
-      name: getTitle(translation, product),
-      description: getDescription(translation),
+      name: translation?.name ?? product.slug,
+      description: translation?.description ?? '',
       descriptionVerified: false,
 
       rating: undefined,
@@ -226,13 +220,13 @@ export async function validateDraftProductsForCountry(targetCountry) {
       trustBadgeCheckAvailable: true,
       trustBadges: [],
 
-      currentPrice: selectedOffer?.price,
-      currency: selectedOffer?.currency,
+      currentPrice: selectedOffer?.price ?? undefined,
+      currency: selectedOffer?.currency ?? '',
       claimedDiscountPercent: undefined,
       priceHistory: selectedOffer?.priceHistory ?? [],
 
       countryOffers: countryOffers.map((offer) => ({
-        country: offer.country,
+        countryCode: offer.countryCode,
         verified: offer.verified,
         inStock: offer.inStock,
         deliverable: offer.deliverable,
@@ -252,10 +246,7 @@ export async function validateDraftProductsForCountry(targetCountry) {
         selectedOffer?.affiliateLinkVerified ?? false,
     };
 
-    const validation = validateProduct(
-      validationProduct,
-      targetCountry
-    );
+    const validation = validateProduct(validationProduct, targetCountry);
 
     return {
       productId: product.id,
@@ -264,13 +255,13 @@ export async function validateDraftProductsForCountry(targetCountry) {
       status: validation.status,
       validation,
       evidenceLimitations: [
-        'Product rating and review count are not stored in the inspected products schema.',
-        'Seller rating and selling history are not stored in the inspected schema.',
-        'Trust badge evidence is not stored in the inspected schema.',
-        'Delivery verification is not stored in the inspected offer schema.',
+        'Product rating and review count are not stored in the current products schema.',
+        'Seller rating and selling history are not stored in the current schema.',
+        'Trust-badge evidence is not stored in the current schema.',
+        'Delivery verification is not stored in the current offer schema.',
         'Image verification and relevance are not established by the image URL alone.',
         'Price-history rows do not contain a source-verification field.',
-        'Product description source verification is not established by the inspected schema.',
+        'Description source verification is not established by the current schema.',
       ],
     };
   });
