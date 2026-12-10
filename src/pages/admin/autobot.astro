@@ -87,16 +87,24 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   import { supabase } from "../../lib/supabase";
   import { validateDraftProductsForCountry } from "../../lib/autobot/supabase-service.js";
 
-  const loginPanel = /** @type {HTMLElement} */ (document.querySelector("#login-panel"));
-  const dashboardPanel = /** @type {HTMLElement} */ (document.querySelector("#dashboard-panel"));
-  const loginForm = /** @type {HTMLFormElement} */ (document.querySelector("#login-form"));
-  const loginMessage = /** @type {HTMLParagraphElement} */ (document.querySelector("#login-message"));
-  const runForm = /** @type {HTMLFormElement} */ (document.querySelector("#dry-run-form"));
-  const runMessage = /** @type {HTMLParagraphElement} */ (document.querySelector("#run-message"));
-  const runButton = /** @type {HTMLButtonElement} */ (document.querySelector("#run-button"));
-  const signOutButton = /** @type {HTMLButtonElement} */ (document.querySelector("#sign-out"));
-  const countrySelect = /** @type {HTMLSelectElement} */ (document.querySelector("#country-code"));
-  const resultsArea = /** @type {HTMLDivElement} */ (document.querySelector("#results"));
+  const loginPanel = document.querySelector("#login-panel");
+  const dashboardPanel = document.querySelector("#dashboard-panel");
+  const loginForm = document.querySelector("#login-form");
+  const loginMessage = document.querySelector("#login-message");
+  const runForm = document.querySelector("#dry-run-form");
+  const runMessage = document.querySelector("#run-message");
+  const runButton = document.querySelector("#run-button");
+  const signOutButton = document.querySelector("#sign-out");
+  const countrySelect = document.querySelector("#country-code");
+  const resultsArea = document.querySelector("#results");
+
+  if (!(loginPanel instanceof HTMLElement) || !(dashboardPanel instanceof HTMLElement) ||
+      !(loginForm instanceof HTMLFormElement) || !(loginMessage instanceof HTMLElement) ||
+      !(runForm instanceof HTMLFormElement) || !(runMessage instanceof HTMLElement) ||
+      !(runButton instanceof HTMLButtonElement) || !(signOutButton instanceof HTMLButtonElement) ||
+      !(countrySelect instanceof HTMLSelectElement) || !(resultsArea instanceof HTMLDivElement)) {
+    throw new Error("The administrator dry-run page is missing a required control.");
+  }
 
   /** @param {HTMLElement} element @param {string} text @param {boolean} [error] */
   function message(element, text, error = false) {
@@ -205,7 +213,8 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const submit = /** @type {HTMLButtonElement} */ (loginForm.querySelector("button"));
+    const submit = loginForm.querySelector("button");
+    if (!(submit instanceof HTMLButtonElement)) throw new Error("The sign-in button is unavailable.");
     const formData = new FormData(loginForm);
     submit.disabled = true;
     message(loginMessage, "Checking your administrator account…");
