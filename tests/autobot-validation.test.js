@@ -12,6 +12,7 @@ import {
 } from "../src/lib/autobot/validation.js";
 
 // A sample product that passes every validation requirement.
+/** @returns {any} */
 function validProduct() {
   return {
     network: "jumia",

@@ -6,6 +6,7 @@ const NOW = Date.parse("2026-12-10T12:00:00.000Z");
 const recent = "2026-12-10T08:00:00.000Z";
 const verifiedAt = "2026-12-10T08:01:00.000Z";
 
+/** @returns {any} */
 function validProduct() {
   return {
     network: "jumia",

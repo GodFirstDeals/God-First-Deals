@@ -283,7 +283,11 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
         ? sourceRow.seller_badges : [],
       currentPrice: selectedOffer?.price ?? undefined,
       currency: selectedOffer?.currency ?? "",
-      claimedDiscountPercent: selectedOffer && Number.isFinite(selectedOffer.listPrice) &&
+      claimedDiscountPercent: selectedOffer &&
+        selectedOffer.listPrice !== null &&
+        selectedOffer.price !== null &&
+        Number.isFinite(selectedOffer.listPrice) &&
+        Number.isFinite(selectedOffer.price) &&
         selectedOffer.listPrice > 0
           ? ((selectedOffer.listPrice - selectedOffer.price) / selectedOffer.listPrice) * 100
           : undefined,
