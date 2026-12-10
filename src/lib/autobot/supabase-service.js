@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { md5 } from "./md5.js";
 import { validateProduct } from "./validation.js";
 
 function groupBy(items, key) {
@@ -47,7 +47,7 @@ function validHttpUrl(value) {
 }
 
 function descriptionHash(value) {
-  return createHash("md5").update(value, "utf8").digest("hex");
+  return md5(value);
 }
 
 /**
