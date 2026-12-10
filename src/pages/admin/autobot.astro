@@ -97,7 +97,7 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
           message.style.color = "#a14f3d";
         }
         const password = document.getElementById("admin-password");
-        if (password) password.value = "";
+        if (password instanceof HTMLInputElement) password.value = "";
       }
     }, true);
   })();
