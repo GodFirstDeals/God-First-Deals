@@ -87,16 +87,16 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   import { supabase } from "../../lib/supabase";
   import { validateDraftProductsForCountry } from "../../lib/autobot/supabase-service.js";
 
-  const loginPanel = document.querySelector<HTMLElement>("#login-panel")!;
-  const dashboardPanel = document.querySelector<HTMLElement>("#dashboard-panel")!;
-  const loginForm = document.querySelector<HTMLFormElement>("#login-form")!;
-  const loginMessage = document.querySelector<HTMLParagraphElement>("#login-message")!;
-  const runForm = document.querySelector<HTMLFormElement>("#dry-run-form")!;
-  const runMessage = document.querySelector<HTMLParagraphElement>("#run-message")!;
-  const runButton = document.querySelector<HTMLButtonElement>("#run-button")!;
-  const signOutButton = document.querySelector<HTMLButtonElement>("#sign-out")!;
-  const countrySelect = document.querySelector<HTMLSelectElement>("#country-code")!;
-  const resultsArea = document.querySelector<HTMLDivElement>("#results")!;
+  const loginPanel = document.querySelector("#login-panel") as HTMLElement;
+  const dashboardPanel = document.querySelector("#dashboard-panel") as HTMLElement;
+  const loginForm = document.querySelector("#login-form") as HTMLFormElement;
+  const loginMessage = document.querySelector("#login-message") as HTMLParagraphElement;
+  const runForm = document.querySelector("#dry-run-form") as HTMLFormElement;
+  const runMessage = document.querySelector("#run-message") as HTMLParagraphElement;
+  const runButton = document.querySelector("#run-button") as HTMLButtonElement;
+  const signOutButton = document.querySelector("#sign-out") as HTMLButtonElement;
+  const countrySelect = document.querySelector("#country-code") as HTMLSelectElement;
+  const resultsArea = document.querySelector("#results") as HTMLDivElement;
 
   function message(element: HTMLElement, text: string, error = false) {
     element.textContent = text;
@@ -203,7 +203,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const submit = loginForm.querySelector<HTMLButtonElement>("button")!;
+    const submit = loginForm.querySelector("button") as HTMLButtonElement;
     const formData = new FormData(loginForm);
     submit.disabled = true;
     message(loginMessage, "Checking your administrator account…");
