@@ -93,6 +93,6 @@ fetch Jumia product pages to fill missing details.
 
 Configure Cloudflare rate limiting for this route before broad use. Monitor
 failed requests. Keep the redirect allowlist narrow. Do not expose this route
-as an unauthenticated public link checker. The current static site dashboard
-does not yet call this endpoint; UI integration and a persisted, audited
-manual-link queue are separate steps.
+as an unauthenticated public link checker. The admin dashboard is wired to the endpoint and audited database function.
+Daily discovery remains separate and cannot run until an authorised Jumia data
+source is configured.
