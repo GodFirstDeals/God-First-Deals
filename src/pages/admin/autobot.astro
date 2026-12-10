@@ -16,7 +16,7 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
 
     <section id="login-panel" class="panel login-panel">
       <span class="eyebrow">SECURE SIGN-IN</span><h2>Administrator access</h2>
-      <form id="login-form">
+      <form id="login-form" method="post">
         <label for="admin-email">Email address</label>
         <input id="admin-email" name="email" type="email" autocomplete="username" required />
         <label for="admin-password">Password</label>
@@ -84,6 +84,24 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
 [hidden]{display:none!important}
 @media(max-width:620px){.admin-shell{padding-top:38px}.admin-heading{display:block}.read-only{display:inline-block;margin-top:17px}.run-controls{display:grid}.run-controls select{max-width:none}.summary-grid{gap:6px}.summary-card{padding:12px 9px}.summary-card strong{font-size:25px}.summary-card span{font-size:8px}.gate-list{grid-template-columns:1fr}.result-card{padding:13px}.result-card-head{gap:8px}.result-card h3{font-size:18px}}
 </style>
+
+<script is:inline>
+  (() => {
+    const form = document.getElementById("login-form");
+    form?.addEventListener("submit", (event) => {
+      if (document.documentElement.dataset.adminScriptReady !== "true") {
+        event.preventDefault();
+        const message = document.getElementById("login-message");
+        if (message) {
+          message.textContent = "Secure sign-in did not load correctly. Your details were not submitted. Please reload this page.";
+          message.style.color = "#a14f3d";
+        }
+        const password = document.getElementById("admin-password");
+        if (password) password.value = "";
+      }
+    }, true);
+  })();
+</script>
 
 <script>
   import { supabase } from "../../lib/supabase";
@@ -269,6 +287,8 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
     message(loginMessage, "You have signed out.");
     showLogin();
   });
+
+  document.documentElement.dataset.adminScriptReady = "true";
 
   try {
     if (await verifyAdministrator()) {
