@@ -83,27 +83,39 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 @media(max-width:620px){.admin-shell{padding-top:38px}.admin-heading{display:block}.read-only{display:inline-block;margin-top:17px}.run-controls{display:grid}.run-controls select{max-width:none}.summary-grid{gap:6px}.summary-card{padding:12px 9px}.summary-card strong{font-size:25px}.summary-card span{font-size:8px}.gate-list{grid-template-columns:1fr}.result-card{padding:13px}.result-card-head{gap:8px}.result-card h3{font-size:18px}}
 </style>
 
-<script lang="ts">
+<script>
   import { supabase } from "../../lib/supabase";
   import { validateDraftProductsForCountry } from "../../lib/autobot/supabase-service.js";
 
-  const loginPanel = document.querySelector("#login-panel") as HTMLElement;
-  const dashboardPanel = document.querySelector("#dashboard-panel") as HTMLElement;
-  const loginForm = document.querySelector("#login-form") as HTMLFormElement;
-  const loginMessage = document.querySelector("#login-message") as HTMLParagraphElement;
-  const runForm = document.querySelector("#dry-run-form") as HTMLFormElement;
-  const runMessage = document.querySelector("#run-message") as HTMLParagraphElement;
-  const runButton = document.querySelector("#run-button") as HTMLButtonElement;
-  const signOutButton = document.querySelector("#sign-out") as HTMLButtonElement;
-  const countrySelect = document.querySelector("#country-code") as HTMLSelectElement;
-  const resultsArea = document.querySelector("#results") as HTMLDivElement;
-
-  function message(element: HTMLElement, text: string, error = false) {
-    element.textContent = text;
-    element.style.color = error ? "#a14f3d" : "#8b6725";
+  function requireElement(selector) {
+    const element = document.querySelector(selector);
+    if (!element) throw new Error("The administrator dry-run page is missing " + selector + ".");
+    return element;
   }
-  function showDashboard() { loginPanel.hidden = true; dashboardPanel.hidden = false; }
-  function showLogin() { dashboardPanel.hidden = true; loginPanel.hidden = false; }
+
+  const loginPanel = requireElement("#login-panel");
+  const dashboardPanel = requireElement("#dashboard-panel");
+  const loginForm = requireElement("#login-form");
+  const loginMessage = requireElement("#login-message");
+  const runForm = requireElement("#dry-run-form");
+  const runMessage = requireElement("#run-message");
+  const runButton = requireElement("#run-button");
+  const signOutButton = requireElement("#sign-out");
+  const countrySelect = requireElement("#country-code");
+  const resultsArea = requireElement("#results");
+
+  function message(element, text, error = false) {
+    element.textContent = text;
+    element.setAttribute("style", "color:" + (error ? "#a14f3d" : "#8b6725"));
+  }
+  function showDashboard() {
+    loginPanel.setAttribute("hidden", "");
+    dashboardPanel.removeAttribute("hidden");
+  }
+  function showLogin() {
+    dashboardPanel.setAttribute("hidden", "");
+    loginPanel.removeAttribute("hidden");
+  }
 
   async function verifyAdministrator() {
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -129,11 +141,14 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       option.textContent = country.name + " (" + country.code + ")";
       countrySelect.append(option);
     }
-    if (!countrySelect.options.length) throw new Error("No active destination countries are configured yet.");
-    if ([...countrySelect.options].some((option) => option.value === "NG")) countrySelect.value = "NG";
+    if (countrySelect.querySelectorAll("option").length === 0) {
+      throw new Error("No active destination countries are configured yet.");
+    }
+    const nigeriaOption = countrySelect.querySelector('option[value="NG"]');
+    if (nigeriaOption) nigeriaOption.setAttribute("selected", "");
   }
 
-  function renderResults(report: any) {
+  function renderResults(report) {
     resultsArea.replaceChildren();
     const summary = document.createElement("div");
     summary.className = "summary-grid";
@@ -203,9 +218,10 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const submit = loginForm.querySelector("button") as HTMLButtonElement;
-    const formData = new FormData(loginForm);
-    submit.disabled = true;
+    const submit = loginForm.querySelector("button");
+    if (!submit) throw new Error("The sign-in button is unavailable.");
+    const formData = Reflect.construct(FormData, [loginForm]);
+    submit.setAttribute("disabled", "");
     message(loginMessage, "Checking your administrator account…");
     try {
       const { error } = await supabase.auth.signInWithPassword({
@@ -221,24 +237,27 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       await supabase.auth.signOut();
       message(loginMessage, error instanceof Error ? error.message : "Unable to sign in.", true);
     } finally {
-      submit.disabled = false;
+      submit.removeAttribute("disabled");
     }
   });
 
   runForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    runButton.disabled = true;
+    runButton.setAttribute("disabled", "");
     resultsArea.replaceChildren();
     message(runMessage, "Checking product records and evidence. This may take a moment…");
     try {
       if (!(await verifyAdministrator())) throw new Error("Administrator access is required. Please sign in again.");
-      const report = await validateDraftProductsForCountry(countrySelect.value, supabase);
+      const selectedOption = countrySelect.querySelector("option:checked");
+      const countryCode = selectedOption?.getAttribute("value");
+      if (!countryCode) throw new Error("Choose a destination country before running validation.");
+      const report = await validateDraftProductsForCountry(countryCode, supabase);
       renderResults(report);
       message(runMessage, "Completed read-only validation for " + report.country + ".");
     } catch (error) {
       message(runMessage, error instanceof Error ? error.message : "Validation could not be completed.", true);
     } finally {
-      runButton.disabled = false;
+      runButton.removeAttribute("disabled");
     }
   });
 
