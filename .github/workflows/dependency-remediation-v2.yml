@@ -1,0 +1,57 @@
+name: Dependency security remediation v2
+
+on:
+  push:
+    branches:
+      - security/dependency-remediation-v2
+
+permissions:
+  contents: write
+
+jobs:
+  remediate:
+    name: Upgrade, validate, audit, and save dependency fixes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out isolated remediation branch
+        uses: actions/checkout@v4
+        with:
+          ref: security/dependency-remediation-v2
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Upgrade Astro and official integrations
+        run: npm install --save-exact astro@7.4.14 @astrojs/check@0.9.12 @astrojs/sitemap@3.7.5 typescript@6.0.3
+
+      - name: Apply compatible transitive security updates
+        run: npm audit fix
+
+      - name: Verify Astro project types and configuration
+        run: npm run check
+
+      - name: Build the complete website
+        run: npm run build
+
+      - name: Run the complete test suite
+        run: npm test
+
+      - name: Require a clean dependency security audit
+        run: npm audit --audit-level=low
+
+      - name: Save generated lockfile and dependency manifest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "fix(security): upgrade and audit dependencies"
+            git push origin HEAD:security/dependency-remediation-v2
+          else
+            echo "No dependency file changes to save."
+          fi
