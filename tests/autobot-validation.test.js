@@ -4,6 +4,9 @@ import {
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+const recentEvidence = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+const verifiedEvidenceAt = new Date(Date.now() - 59 * 60 * 1000).toISOString();
+
 import {
   validateProduct,
 } from "../src/lib/autobot/validation.js";
@@ -28,16 +31,20 @@ function validProduct() {
     claimedDiscountPercent: 10,
 
     priceHistory: [
-      { price: 100, currency: "NGN", verified: true },
-      { price: 90, currency: "NGN", verified: true },
+      { price: 100, currency: "NGN", verified: true, observedAt: "2026-12-08T08:00:00.000Z", verifiedAt: verifiedEvidenceAt, evidenceUrl: "https://example.com/price-1" },
+      { price: 90, currency: "NGN", verified: true, observedAt: "2026-12-09T08:00:00.000Z", verifiedAt: verifiedEvidenceAt, evidenceUrl: "https://example.com/price-2" },
+      { price: 80, currency: "NGN", verified: true, observedAt: recentEvidence, verifiedAt: verifiedEvidenceAt, evidenceUrl: "https://example.com/price-current" },
     ],
 
     countryOffers: [
       {
         countryCode: "NG",
         verified: true,
+        verifiedAt: verifiedEvidenceAt,
+        evidenceUrl: "https://example.com/delivery",
         inStock: true,
         deliverable: true,
+        taxImportVerified: true,
         price: 80,
         currency: "NGN",
       },
@@ -48,14 +55,22 @@ function validProduct() {
         url: "https://example.com/product.jpg",
         verified: true,
         relevant: true,
+        authorized: true,
+        attributionText: "Marketplace product image",
+        verifiedAt: verifiedEvidenceAt,
+        evidenceUrl: "https://example.com/image-source",
       },
     ],
 
     description: "Product description based on verified facts.",
     descriptionVerified: true,
+    descriptionEvidenceFresh: true,
+    descriptionEvidenceUrl: "https://example.com/product",
 
     affiliateUrl: "https://example.com/affiliate-link",
     affiliateLinkVerified: true,
+    affiliateAccountActive: true,
+    affiliateProgramActive: true,
   };
 }
 
