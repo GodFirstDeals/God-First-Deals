@@ -35,7 +35,7 @@ test("rejects a missing or malformed SKU", () => {
   for (const sku of ["", "123", "SKU WITH SPACES", null]) {
     const result = prepareJumiaManualAffiliateLink({ ...validInput, sku });
     assert.equal(result.accepted, false);
-    assert.ok(result.errors.some((error) => error.startsWith("sku ")));
+    assert.ok(result.errors?.some((error) => error.startsWith("sku ")));
   }
 });
 
@@ -74,6 +74,7 @@ test("rejects overlong titles and non-object input", () => {
 
 test("does not imply a redirect check, database write or publication", () => {
   const result = prepareJumiaManualAffiliateLink(validInput);
+  assert.ok(result.record);
   assert.match(result.record.warnings.join(" "), /has not been followed/);
   assert.equal(result.writesPerformed, false);
   assert.equal(result.publicationEnabled, false);
