@@ -1,6 +1,6 @@
 ---
 ---
-<section id="jumia-link-intake" class="panel intake-panel" aria-labelledby="jumia-intake-title">
+<section id="jumia-link-intake" class="panel intake-panel" aria-labelledby="jumia-intake-title" hidden>
   <div class="intake-heading">
     <div>
       <span class="eyebrow">JUMIA · JFORCE</span>
@@ -68,9 +68,10 @@
     reason?: string;
   };
 
+  const panel = document.querySelector<HTMLElement>("#jumia-link-intake");
   const list = document.querySelector<HTMLDivElement>("#jumia-intake-list");
   const message = document.querySelector<HTMLParagraphElement>("#jumia-intake-message");
-  if (!list || !message) {
+  if (!panel || !list || !message) {
     throw new Error("The JForce intake panel is missing required page elements.");
   }
   let loading = false;
@@ -183,16 +184,19 @@
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError || !sessionData.session) {
+        panel.hidden = true;
         setMessage("Sign in as a God First Deals administrator to manage JForce links.");
         list.replaceChildren();
         return;
       }
       const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin");
       if (adminError || isAdmin !== true) {
+        panel.hidden = true;
         setMessage("Administrator access is required.", true);
         list.replaceChildren();
         return;
       }
+      panel.hidden = false;
 
       const { data: productData, error: productError } = await supabase.from("products")
         .select("id,slug,sku,reference_url,status")
@@ -310,6 +314,7 @@
   supabase.auth.onAuthStateChange((event, session) => {
     if (session && event !== "SIGNED_OUT") void loadOffers();
     if (event === "SIGNED_OUT") {
+      panel.hidden = true;
       list.replaceChildren();
       setMessage("Sign in as a God First Deals administrator to manage JForce links.");
     }
