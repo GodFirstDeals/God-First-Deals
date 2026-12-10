@@ -31,6 +31,9 @@ function mockAdminAndRedirect(destination, admin = true) {
     if (url === "https://jmia.io/yUsJkjy") {
       return new Response(null, { status: 302, headers: { location: destination } });
     }
+    if (url.startsWith("https://www.jumia.com.ng/")) {
+      return new Response("product page", { status: 200 });
+    }
     return new Response("not found", { status: 404 });
   };
   return calls;
@@ -72,7 +75,7 @@ test("matches the resolved product but leaves tracking and publication disabled"
     assert.equal(body.matches, true);
     assert.equal(body.trackingStatus, "unverified");
     assert.equal(body.publicationEnabled, false);
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 4);
   } finally {
     globalThis.fetch = original;
   }
