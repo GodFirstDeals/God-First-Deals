@@ -83,31 +83,22 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 @media(max-width:620px){.admin-shell{padding-top:38px}.admin-heading{display:block}.read-only{display:inline-block;margin-top:17px}.run-controls{display:grid}.run-controls select{max-width:none}.summary-grid{gap:6px}.summary-card{padding:12px 9px}.summary-card strong{font-size:25px}.summary-card span{font-size:8px}.gate-list{grid-template-columns:1fr}.result-card{padding:13px}.result-card-head{gap:8px}.result-card h3{font-size:18px}}
 </style>
 
-<script>
+<script lang="ts">
   import { supabase } from "../../lib/supabase";
   import { validateDraftProductsForCountry } from "../../lib/autobot/supabase-service.js";
 
-  const loginPanel = document.querySelector("#login-panel");
-  const dashboardPanel = document.querySelector("#dashboard-panel");
-  const loginForm = document.querySelector("#login-form");
-  const loginMessage = document.querySelector("#login-message");
-  const runForm = document.querySelector("#dry-run-form");
-  const runMessage = document.querySelector("#run-message");
-  const runButton = document.querySelector("#run-button");
-  const signOutButton = document.querySelector("#sign-out");
-  const countrySelect = document.querySelector("#country-code");
-  const resultsArea = document.querySelector("#results");
+  const loginPanel = document.querySelector<HTMLElement>("#login-panel")!;
+  const dashboardPanel = document.querySelector<HTMLElement>("#dashboard-panel")!;
+  const loginForm = document.querySelector<HTMLFormElement>("#login-form")!;
+  const loginMessage = document.querySelector<HTMLParagraphElement>("#login-message")!;
+  const runForm = document.querySelector<HTMLFormElement>("#dry-run-form")!;
+  const runMessage = document.querySelector<HTMLParagraphElement>("#run-message")!;
+  const runButton = document.querySelector<HTMLButtonElement>("#run-button")!;
+  const signOutButton = document.querySelector<HTMLButtonElement>("#sign-out")!;
+  const countrySelect = document.querySelector<HTMLSelectElement>("#country-code")!;
+  const resultsArea = document.querySelector<HTMLDivElement>("#results")!;
 
-  if (!(loginPanel instanceof HTMLElement) || !(dashboardPanel instanceof HTMLElement) ||
-      !(loginForm instanceof HTMLFormElement) || !(loginMessage instanceof HTMLElement) ||
-      !(runForm instanceof HTMLFormElement) || !(runMessage instanceof HTMLElement) ||
-      !(runButton instanceof HTMLButtonElement) || !(signOutButton instanceof HTMLButtonElement) ||
-      !(countrySelect instanceof HTMLSelectElement) || !(resultsArea instanceof HTMLDivElement)) {
-    throw new Error("The administrator dry-run page is missing a required control.");
-  }
-
-  /** @param {HTMLElement} element @param {string} text @param {boolean} [error] */
-  function message(element, text, error = false) {
+  function message(element: HTMLElement, text: string, error = false) {
     element.textContent = text;
     element.style.color = error ? "#a14f3d" : "#8b6725";
   }
@@ -142,8 +133,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     if ([...countrySelect.options].some((option) => option.value === "NG")) countrySelect.value = "NG";
   }
 
-  /** @param {any} report */
-  function renderResults(report) {
+  function renderResults(report: any) {
     resultsArea.replaceChildren();
     const summary = document.createElement("div");
     summary.className = "summary-grid";
@@ -213,8 +203,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const submit = loginForm.querySelector("button");
-    if (!(submit instanceof HTMLButtonElement)) throw new Error("The sign-in button is unavailable.");
+    const submit = loginForm.querySelector<HTMLButtonElement>("button")!;
     const formData = new FormData(loginForm);
     submit.disabled = true;
     message(loginMessage, "Checking your administrator account…");
