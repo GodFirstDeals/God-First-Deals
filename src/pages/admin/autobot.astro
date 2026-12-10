@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
 ---
 <BaseLayout title="Autobot dry-run | God First Deals" description="Private administrator tool for reviewing product evidence and autobot validation results.">
   <main id="main" class="shell admin-shell">
@@ -7,10 +8,10 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     <header class="admin-heading">
       <div><span class="eyebrow">QUALITY CONTROL</span><h1>Autobot <em>dry-run</em></h1>
         <p>Review draft products against the evidence rules before any future publishing workflow is enabled.</p></div>
-      <span class="read-only"><i></i> READ-ONLY MODE</span>
+      <span class="read-only"><i></i> NO AUTO-PUBLISH</span>
     </header>
     <aside class="security-note"><strong>Protected administrator area</strong>
-      <p>Sign in with an existing God First Deals administrator account. Supabase verifies administrator membership and row-level security protects the records. This tool does not publish, edit, or delete products.</p>
+      <p>Sign in with an existing God First Deals administrator account. Supabase verifies administrator membership and row-level security protects the records. Draft validation is read-only. The JForce intake panel saves only the administrator-submitted SKU, original product URL, affiliate URL and destination-match evidence; it does not publish or delete products.</p>
     </aside>
 
     <section id="login-panel" class="panel login-panel">
@@ -37,6 +38,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       <p id="run-message" class="message" role="status" aria-live="polite"></p>
       <div id="results" class="results-area" aria-live="polite"></div>
     </section>
+    <JumiaLinkIntake />
     <p class="disclaimer">A pass means <strong>approved for human publication review</strong> only. It does not publish a product or authorize automatic publication.</p>
   </main>
 </BaseLayout>

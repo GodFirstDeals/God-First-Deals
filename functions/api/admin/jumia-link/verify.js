@@ -175,6 +175,9 @@ export async function onRequestPost({ request, env }) {
       return json(200, {
         status: "rejected",
         matches: false,
+        candidateProductId: expectedProductId,
+        resolvedProductId: resolved.productId,
+        destinationUrl: resolved.destinationUrl,
         reason: "The affiliate link resolves to a different Jumia product.",
       });
     }
