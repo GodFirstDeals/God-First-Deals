@@ -39,39 +39,55 @@
 @media(max-width:560px){.intake-heading{display:block}.intake-status{display:inline-block;margin-top:12px}.intake-form{grid-template-columns:1fr}.intake-submit{grid-column:auto}}
 </style>
 
-<script>
+<script lang="ts">
   import { supabase } from "../../lib/supabase";
 
-  /**
-   * @typedef {{ id: string, slug: string, sku: string | null, reference_url: string | null, status: string }} DraftProduct
-   * @typedef {{ id: string, product_id: string, affiliate_url: string | null, affiliate_program_id: string, country_id: string, product_match_status: string }} Offer
-   * @typedef {{ id: string, network: string }} Program
-   * @typedef {{ id: string, code: string }} Country
-   * @typedef {{ product_id: string, name: string, locale: string }} Translation
-   */
+  type DraftProduct = {
+    id: string;
+    slug: string;
+    sku: string | null;
+    reference_url: string | null;
+    status: string;
+  };
+  type Offer = {
+    id: string;
+    product_id: string;
+    affiliate_url: string | null;
+    affiliate_program_id: string;
+    country_id: string;
+    product_match_status: string;
+  };
+  type Program = { id: string; network: string };
+  type Country = { id: string; code: string };
+  type Translation = { product_id: string; name: string; locale: string };
+  type VerificationResult = {
+    status?: string;
+    matches?: boolean;
+    destinationUrl?: string;
+    error?: string;
+    reason?: string;
+  };
 
-  const list = document.querySelector("#jumia-intake-list");
-  const message = document.querySelector("#jumia-intake-message");
-  if (!(list instanceof HTMLElement) || !(message instanceof HTMLElement)) {
+  const list = document.querySelector<HTMLDivElement>("#jumia-intake-list");
+  const message = document.querySelector<HTMLParagraphElement>("#jumia-intake-message");
+  if (!list || !message) {
     throw new Error("The JForce intake panel is missing required page elements.");
   }
   let loading = false;
 
-  /** @param {string} text @param {boolean} [isError] */
-  function setMessage(text, isError = false) {
+  function setMessage(text: string, isError = false) {
     message.textContent = text;
     message.style.color = isError ? "#a14f3d" : "#8b6725";
   }
 
-  /**
-   * @param {HTMLFormElement} form
-   * @param {string} labelText
-   * @param {string} name
-   * @param {string | null} value
-   * @param {string} [type]
-   * @param {string} [placeholder]
-   */
-  function addField(form, labelText, name, value, type = "text", placeholder = "") {
+  function addField(
+    form: HTMLFormElement,
+    labelText: string,
+    name: string,
+    value: string | null,
+    type = "text",
+    placeholder = "",
+  ) {
     const wrapper = document.createElement("div");
     wrapper.className = "intake-field";
     const label = document.createElement("label");
@@ -90,21 +106,21 @@
     form.append(wrapper);
   }
 
-  /**
-   * @param {DraftProduct[]} products
-   * @param {Translation[]} translations
-   * @param {Offer[]} offers
-   * @param {Program[]} programs
-   * @param {Country[]} countries
-   */
-  function renderCards(products, translations, offers, programs, countries) {
+  function renderCards(
+    products: DraftProduct[],
+    translations: Translation[],
+    offers: Offer[],
+    programs: Program[],
+    countries: Country[],
+  ) {
     list.replaceChildren();
-    /** @type {Map<string, Program>} */
-    const programById = new Map(programs.map((item) => [item.id, item]));
-    /** @type {Map<string, Country>} */
-    const countryById = new Map(countries.map((item) => [item.id, item]));
-    /** @type {Map<string, Translation>} */
-    const translationByProduct = new Map();
+    const programById = new Map<string, Program>(
+      programs.map((item) => [item.id, item]),
+    );
+    const countryById = new Map<string, Country>(
+      countries.map((item) => [item.id, item]),
+    );
+    const translationByProduct = new Map<string, Translation>();
     for (const translation of translations) {
       if (!translationByProduct.has(translation.product_id)) {
         translationByProduct.set(translation.product_id, translation);
@@ -125,8 +141,9 @@
       return;
     }
 
-    /** @type {Map<string, DraftProduct>} */
-    const productById = new Map(products.map((item) => [item.id, item]));
+    const productById = new Map<string, DraftProduct>(
+      products.map((item) => [item.id, item]),
+    );
     for (const offer of jumiaOffers) {
       const product = productById.get(offer.product_id);
       if (!product) continue;
@@ -182,8 +199,7 @@
         .eq("status", "draft")
         .order("created_at", { ascending: false });
       if (productError) throw new Error("Could not load draft products.");
-      /** @type {DraftProduct[]} */
-      const products = productData || [];
+      const products = (productData || []) as unknown as DraftProduct[];
       if (!products.length) {
         list.replaceChildren();
         setMessage("There are no draft products awaiting review.");
@@ -196,8 +212,7 @@
         .in("product_id", productIds)
         .eq("is_active", true);
       if (offerError) throw new Error("Could not load product offers.");
-      /** @type {Offer[]} */
-      const offers = offerData || [];
+      const offers = (offerData || []) as unknown as Offer[];
 
       const programIds = [...new Set(offers.map((item) => item.affiliate_program_id))];
       const countryIds = [...new Set(offers.map((item) => item.country_id))];
@@ -215,12 +230,9 @@
         throw new Error("Could not load product names or affiliate program details.");
       }
 
-      /** @type {Translation[]} */
-      const translations = translationResult.data || [];
-      /** @type {Program[]} */
-      const programs = programResult.data || [];
-      /** @type {Country[]} */
-      const countries = countryResult.data || [];
+      const translations = (translationResult.data || []) as unknown as Translation[];
+      const programs = (programResult.data || []) as unknown as Program[];
+      const countries = (countryResult.data || []) as unknown as Country[];
       renderCards(products, translations, offers, programs, countries);
       setMessage("Paste each original product URL and its matching JForce link. A mismatch is logged and rejected.");
     } catch (error) {
@@ -230,13 +242,12 @@
     }
   }
 
-  /**
-   * @param {SubmitEvent} event
-   * @param {HTMLFormElement} form
-   * @param {HTMLParagraphElement} result
-   * @param {HTMLButtonElement} submit
-   */
-  async function submitIntake(event, form, result, submit) {
+  async function submitIntake(
+    event: SubmitEvent,
+    form: HTMLFormElement,
+    result: HTMLParagraphElement,
+    submit: HTMLButtonElement,
+  ) {
     event.preventDefault();
     if (submit.disabled) return;
     submit.disabled = true;
@@ -258,7 +269,7 @@
         },
         body: JSON.stringify({ candidateUrl, affiliateUrl }),
       });
-      const verification = await response.json();
+      const verification = await response.json() as VerificationResult;
       const status = verification.status === "matched_pending_tracking_verification"
         ? "matched"
         : verification.status === "rejected"
@@ -274,7 +285,7 @@
         p_candidate_url: candidateUrl,
         p_sku: sku,
         p_affiliate_url: affiliateUrl,
-        p_resolved_url: verification.destinationUrl,
+        p_resolved_url: verification.destinationUrl || null,
         p_match_status: status,
         p_reason: verification.reason || (status === "matched" ? "Product identifier matched." : "Product identifier mismatch."),
       });
