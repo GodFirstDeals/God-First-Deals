@@ -3,6 +3,7 @@
  * evidence hashes in both Node.js and browser builds.
  * MD5 is used only for legacy integrity comparison, never for security.
  */
+/** @param {string} value */
 export function md5(value) {
   const input = new TextEncoder().encode(String(value));
   const bitLength = input.length * 8;
@@ -27,6 +28,7 @@ export function md5(value) {
   let b0 = 0xefcdab89 | 0;
   let c0 = 0x98badcfe | 0;
   let d0 = 0x10325476 | 0;
+  /** @param {number} n @param {number} s */
   const rotateLeft = (n, s) => (n << s) | (n >>> (32 - s));
 
   for (let offset = 0; offset < paddedLength; offset += 64) {
