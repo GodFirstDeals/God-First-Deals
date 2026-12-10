@@ -67,7 +67,7 @@ available.
 ## Administrator dashboard workflow
 
 The `/admin/autobot` page includes a Jumia / JForce manual intake panel. It
-lists active Nigerian Jumia offers attached to draft products. For each row,
+lists Nigerian Jumia offers attached to draft products, including paused offers. For each row,
 the administrator supplies the Jumia SKU, the original product URL and the
 JForce-generated affiliate URL.
 
@@ -77,10 +77,13 @@ On a successful product-ID match, the dashboard calls the audited
 - saves the submitted JForce URL and resolved destination on the offer;
 - keeps `link_validation_status` as `unchecked`;
 - records the product match as matched, without claiming tracking verification;
+- leaves the offer's existing active/paused state unchanged;
 - writes an append-only intake history row.
 
 A mismatched destination is recorded as rejected and does not replace the
-offer's current affiliate URL. Unresolvable links remain unsaved and unverified.
+offer's current affiliate URL. An inactive or paused offer can have its link
+matched and saved, but it remains inactive and cannot be published until the
+affiliate account and offer are separately confirmed active. Unresolvable links remain unsaved and unverified.
 The history table is admin-readable only; direct client writes are revoked.
 The database function rechecks the URL host patterns and product identifiers
 before recording a match.

@@ -14,6 +14,7 @@ import { supabase } from "../../lib/supabase";
     affiliate_program_id: string;
     country_id: string;
     product_match_status: string;
+    is_active: boolean;
   };
   type Program = { id: string; network: string };
   type Country = { id: string; code: string };
@@ -119,7 +120,7 @@ import { supabase } from "../../lib/supabase";
       title.textContent = translation?.name || product.slug;
       const meta = document.createElement("div");
       meta.className = "intake-meta";
-      meta.textContent = "Draft product · " + product.slug + " · Link match: " + (offer.product_match_status || "unverified");
+      meta.textContent = "Draft product · " + product.slug + " · Link match: " + (offer.product_match_status || "unverified") + (offer.is_active ? "" : " · Offer inactive — not publishable yet");
       const form = document.createElement("form");
       form.className = "intake-form";
       form.dataset.offerId = offer.id;
@@ -179,9 +180,8 @@ import { supabase } from "../../lib/supabase";
 
       const productIds = products.map((item) => item.id);
       const { data: offerData, error: offerError } = await supabase.from("product_offers")
-        .select("id,product_id,affiliate_url,affiliate_program_id,country_id,product_match_status")
-        .in("product_id", productIds)
-        .eq("is_active", true);
+        .select("id,product_id,affiliate_url,affiliate_program_id,country_id,product_match_status,is_active")
+        .in("product_id", productIds);
       if (offerError) throw new Error("Could not load product offers.");
       const offers = (offerData || []) as unknown as Offer[];
 
