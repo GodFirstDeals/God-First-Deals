@@ -150,7 +150,7 @@ test("Supabase service preserves expired historical observations for discount ba
 
 test("Supabase service fails closed when badge capability is unknown on a badge-enabled marketplace", async () => {
   const tables = evidenceTables();
-  delete tables.product_source_evidence[0].badge_check_available;
+  Reflect.deleteProperty(tables.product_source_evidence[0], "badge_check_available");
   const result = await validateDraftProductsForCountry("NG", mockClient(tables));
   assert.equal(result.approvedForReview, 0);
   assert.ok(result.results[0].validation.failures.some((item) => item.gate === "trust_badge"));
