@@ -1,0 +1,282 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+---
+<BaseLayout title="Autobot dry-run | God First Deals" description="Private administrator tool for reviewing product evidence and autobot validation results.">
+  <main id="main" class="shell admin-shell">
+    <p class="eyebrow">GOD FIRST DEALS · PRIVATE ADMINISTRATION</p>
+    <header class="admin-heading">
+      <div><span class="eyebrow">QUALITY CONTROL</span><h1>Autobot <em>dry-run</em></h1>
+        <p>Review draft products against the evidence rules before any future publishing workflow is enabled.</p></div>
+      <span class="read-only"><i></i> READ-ONLY MODE</span>
+    </header>
+    <aside class="security-note"><strong>Protected administrator area</strong>
+      <p>Sign in with an existing God First Deals administrator account. Supabase verifies administrator membership and row-level security protects the records. This tool does not publish, edit, or delete products.</p>
+    </aside>
+
+    <section id="login-panel" class="panel login-panel">
+      <span class="eyebrow">SECURE SIGN-IN</span><h2>Administrator access</h2>
+      <form id="login-form">
+        <label for="admin-email">Email address</label>
+        <input id="admin-email" name="email" type="email" autocomplete="username" required />
+        <label for="admin-password">Password</label>
+        <input id="admin-password" name="password" type="password" autocomplete="current-password" required />
+        <button class="primary-button" type="submit">Sign in securely <span>→</span></button>
+      </form>
+      <p id="login-message" class="message" role="status" aria-live="polite"></p>
+      <small>No account creation is available here. Accounts not registered as administrators are denied access.</small>
+    </section>
+
+    <section id="dashboard-panel" class="panel" hidden>
+      <div class="dashboard-heading"><div><span class="eyebrow">VALIDATION WORKSPACE</span><h2>Draft product review</h2>
+        <p>Choose a destination country, then run a fresh evidence check.</p></div>
+        <button id="sign-out" class="text-button" type="button">Sign out ↗</button></div>
+      <form id="dry-run-form" class="run-controls">
+        <div><label for="country-code">Destination country</label><select id="country-code" required><option value="NG">Nigeria (NG)</option></select></div>
+        <button id="run-button" class="primary-button" type="submit">Run validation <span>→</span></button>
+      </form>
+      <p id="run-message" class="message" role="status" aria-live="polite"></p>
+      <div id="results" class="results-area" aria-live="polite"></div>
+    </section>
+    <p class="disclaimer">A pass means <strong>approved for human publication review</strong> only. It does not publish a product or authorize automatic publication.</p>
+  </main>
+</BaseLayout>
+
+<style>
+.admin-shell{max-width:1040px;padding-top:58px;padding-bottom:90px;min-height:70vh}
+.admin-heading,.dashboard-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin:18px 0 28px}
+.admin-heading h1{font:400 clamp(42px,6vw,64px)/1 Georgia,serif;letter-spacing:-.055em;color:#18372f;margin:10px 0}
+.admin-heading h1 em{font-weight:400;color:#a67d36}
+.admin-heading p,.dashboard-heading p{max-width:590px;color:#718078;font-size:14px;line-height:1.75;margin:0}
+.read-only{white-space:nowrap;border:1px solid #dfe6dc;padding:9px 12px;font-size:9px;letter-spacing:.1em;font-weight:800;color:#41634f}
+.read-only i{display:inline-block;width:7px;height:7px;background:#5b956c;border-radius:50%;margin-right:7px}
+.security-note{background:#f3f5ef;border-left:3px solid #b28a3e;padding:17px 20px;margin:30px 0;color:#314c3e}
+.security-note strong{font-size:12px}.security-note p{font-size:11px;color:#6c7a70;line-height:1.7;margin:5px 0 0}
+.panel{border:1px solid #e5e9e1;background:#fff;padding:clamp(20px,4vw,36px);box-shadow:0 12px 35px #173d3308}
+.login-panel{max-width:560px;margin:34px auto}.panel h2{font:400 29px/1.1 Georgia,serif;color:#18372f;margin:8px 0 22px}
+.login-panel form{display:grid;gap:9px}.panel label{font-size:11px;font-weight:700;color:#43584b}
+.panel input,.panel select{height:47px;width:100%;border:1px solid #dfe5dc;background:#fff;padding:0 12px;border-radius:3px;color:#203a30;margin-bottom:9px}
+.panel input:focus,.panel select:focus{outline:2px solid #b28a3e;outline-offset:2px}
+.primary-button{min-height:47px;padding:0 18px;background:#173d33;border:0;border-radius:3px;color:#fff;font-size:12px;font-weight:750;cursor:pointer}
+.primary-button:hover{background:#28594a}.primary-button:disabled{opacity:.6;cursor:wait}.primary-button span{margin-left:18px;color:#e5c778;font-size:17px}
+.login-panel small{display:block;font-size:10px;line-height:1.7;color:#879188;margin-top:14px}
+.message{font-size:12px;color:#8b6725;min-height:18px;margin:10px 0 0}
+.dashboard-heading{align-items:center;margin:0 0 24px}.dashboard-heading h2{margin:8px 0}.dashboard-heading p{font-size:12px}
+.text-button{border:0;background:transparent;color:#8c6c2f;font-size:11px;font-weight:750;cursor:pointer;padding:8px}
+.run-controls{display:flex;align-items:flex-end;gap:13px;margin:20px 0 5px;padding:18px;background:#f7f7f1}
+.run-controls>div{flex:1;display:grid;gap:8px}.run-controls select{margin:0;max-width:360px}
+.summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0}
+.summary-card{padding:16px;background:#f6f7f2;border:1px solid #e9ece5}.summary-card span{display:block;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#77847a;font-weight:750}
+.summary-card strong{display:block;font:400 30px Georgia,serif;color:#1c4235;margin-top:5px}
+.result-list{display:grid;gap:12px}.result-card{border:1px solid #e7ebe4;padding:17px}
+.result-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:15px}
+.result-card h3{font:400 20px Georgia,serif;color:#1b3b30;margin:0 0 5px;overflow-wrap:anywhere}
+.result-id{font-size:9px;color:#9aa39b;overflow-wrap:anywhere}
+.result-status{font-size:9px;font-weight:800;letter-spacing:.08em;padding:6px 8px;border-radius:2px;white-space:nowrap}
+.result-status.pass{background:#e8f1e8;color:#356346}.result-status.hold{background:#f7eee0;color:#8b6424}
+.gate-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:16px 0 0;padding-top:14px;border-top:1px solid #edf0e9}
+.gate{display:flex;align-items:flex-start;gap:8px;font-size:10px;line-height:1.5;color:#68776d}
+.gate-mark{font-weight:900;flex:0 0 14px}.gate-mark.pass{color:#4c815d}.gate-mark.fail{color:#ad792c}
+.gate-reason{display:block;color:#8a948c;font-size:9px;margin-top:2px}
+.empty-results{padding:28px;text-align:center;background:#f6f7f2;color:#78847b;font-size:12px}
+.disclaimer{text-align:center;margin:24px auto 0;max-width:640px;font-size:10px;line-height:1.7;color:#879188}.disclaimer strong{color:#536b5b}
+[hidden]{display:none!important}
+@media(max-width:620px){.admin-shell{padding-top:38px}.admin-heading{display:block}.read-only{display:inline-block;margin-top:17px}.run-controls{display:grid}.run-controls select{max-width:none}.summary-grid{gap:6px}.summary-card{padding:12px 9px}.summary-card strong{font-size:25px}.summary-card span{font-size:8px}.gate-list{grid-template-columns:1fr}.result-card{padding:13px}.result-card-head{gap:8px}.result-card h3{font-size:18px}}
+</style>
+
+<script>
+  import { supabase } from "../../lib/supabase";
+  import { validateDraftProductsForCountry } from "../../lib/autobot/supabase-service.js";
+
+  function requireElement(selector) {
+    const element = document.querySelector(selector);
+    if (!element) throw new Error("The administrator dry-run page is missing " + selector + ".");
+    return element;
+  }
+
+  const loginPanel = requireElement("#login-panel");
+  const dashboardPanel = requireElement("#dashboard-panel");
+  const loginForm = requireElement("#login-form");
+  const loginMessage = requireElement("#login-message");
+  const runForm = requireElement("#dry-run-form");
+  const runMessage = requireElement("#run-message");
+  const runButton = requireElement("#run-button");
+  const signOutButton = requireElement("#sign-out");
+  const countrySelect = requireElement("#country-code");
+  const resultsArea = requireElement("#results");
+
+  function message(element, text, error = false) {
+    element.textContent = text;
+    element.setAttribute("style", "color:" + (error ? "#a14f3d" : "#8b6725"));
+  }
+  function showDashboard() {
+    loginPanel.setAttribute("hidden", "");
+    dashboardPanel.removeAttribute("hidden");
+  }
+  function showLogin() {
+    dashboardPanel.setAttribute("hidden", "");
+    loginPanel.removeAttribute("hidden");
+  }
+
+  async function verifyAdministrator() {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData.session) return false;
+    const { data, error } = await supabase.rpc("is_admin");
+    if (error) throw new Error("Could not verify administrator access. Please try again.");
+    if (data !== true) {
+      await supabase.auth.signOut();
+      throw new Error("This account is not registered as a God First Deals administrator.");
+    }
+    return true;
+  }
+
+  async function loadCountries() {
+    const { data, error } = await supabase.from("countries").select("code,name")
+      .eq("is_active", true).order("name", { ascending: true });
+    if (error) throw new Error("Could not load active destination countries.");
+    countrySelect.replaceChildren();
+    for (const country of data ?? []) {
+      const option = document.createElement("option");
+      option.value = country.code;
+      option.textContent = country.name + " (" + country.code + ")";
+      countrySelect.append(option);
+    }
+    if (countrySelect.querySelectorAll("option").length === 0) {
+      throw new Error("No active destination countries are configured yet.");
+    }
+    const nigeriaOption = countrySelect.querySelector('option[value="NG"]');
+    if (nigeriaOption) nigeriaOption.setAttribute("selected", "");
+  }
+
+  function renderResults(report) {
+    resultsArea.replaceChildren();
+    const summary = document.createElement("div");
+    summary.className = "summary-grid";
+    for (const [label, value] of [
+      ["Draft products checked", report.total],
+      ["Passed · review only", report.approvedForReview],
+      ["Held or rejected", report.heldOrRejected],
+    ]) {
+      const card = document.createElement("div");
+      card.className = "summary-card";
+      const name = document.createElement("span");
+      name.textContent = label;
+      const number = document.createElement("strong");
+      number.textContent = String(value);
+      card.append(name, number);
+      summary.append(card);
+    }
+    resultsArea.append(summary);
+    if (!report.results.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-results";
+      empty.textContent = "There are currently no draft products to review for this country.";
+      resultsArea.append(empty);
+      return;
+    }
+    const list = document.createElement("div");
+    list.className = "result-list";
+    for (const result of report.results) {
+      const card = document.createElement("article");
+      card.className = "result-card";
+      const head = document.createElement("div");
+      head.className = "result-card-head";
+      const identity = document.createElement("div");
+      const title = document.createElement("h3");
+      title.textContent = result.slug;
+      const id = document.createElement("div");
+      id.className = "result-id";
+      id.textContent = "Product ID: " + result.productId;
+      identity.append(title, id);
+      const status = document.createElement("span");
+      const passed = result.status === "approved_for_publication_review";
+      status.className = "result-status " + (passed ? "pass" : "hold");
+      status.textContent = passed ? "PASS · REVIEW ONLY" : "HELD · NOT APPROVED";
+      head.append(identity, status);
+      const gates = document.createElement("div");
+      gates.className = "gate-list";
+      for (const gate of result.validation.checks) {
+        const item = document.createElement("div");
+        item.className = "gate";
+        const mark = document.createElement("span");
+        mark.className = "gate-mark " + (gate.passed ? "pass" : "fail");
+        mark.textContent = gate.passed ? "✓" : "!";
+        const copy = document.createElement("span");
+        copy.textContent = gate.gate.replaceAll("_", " ");
+        const reason = document.createElement("span");
+        reason.className = "gate-reason";
+        reason.textContent = gate.reason;
+        copy.append(reason);
+        item.append(mark, copy);
+        gates.append(item);
+      }
+      card.append(head, gates);
+      list.append(card);
+    }
+    resultsArea.append(list);
+  }
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = loginForm.querySelector("button");
+    if (!submit) throw new Error("The sign-in button is unavailable.");
+    const formData = Reflect.construct(FormData, [loginForm]);
+    submit.setAttribute("disabled", "");
+    message(loginMessage, "Checking your administrator account…");
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: String(formData.get("email") ?? "").trim(),
+        password: String(formData.get("password") ?? ""),
+      });
+      if (error) throw new Error("Sign-in failed. Check your details and try again.");
+      if (!(await verifyAdministrator())) throw new Error("Administrator access is required.");
+      await loadCountries();
+      showDashboard();
+      message(loginMessage, "");
+    } catch (error) {
+      await supabase.auth.signOut();
+      message(loginMessage, error instanceof Error ? error.message : "Unable to sign in.", true);
+    } finally {
+      submit.removeAttribute("disabled");
+    }
+  });
+
+  runForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    runButton.setAttribute("disabled", "");
+    resultsArea.replaceChildren();
+    message(runMessage, "Checking product records and evidence. This may take a moment…");
+    try {
+      if (!(await verifyAdministrator())) throw new Error("Administrator access is required. Please sign in again.");
+      const selectedOption = countrySelect.querySelector("option:checked");
+      const countryCode = selectedOption?.getAttribute("value");
+      if (!countryCode) throw new Error("Choose a destination country before running validation.");
+      const report = await validateDraftProductsForCountry(countryCode, supabase);
+      renderResults(report);
+      message(runMessage, "Completed read-only validation for " + report.country + ".");
+    } catch (error) {
+      message(runMessage, error instanceof Error ? error.message : "Validation could not be completed.", true);
+    } finally {
+      runButton.removeAttribute("disabled");
+    }
+  });
+
+  signOutButton.addEventListener("click", async () => {
+    await supabase.auth.signOut();
+    resultsArea.replaceChildren();
+    message(loginMessage, "You have signed out.");
+    showLogin();
+  });
+
+  try {
+    if (await verifyAdministrator()) {
+      await loadCountries();
+      showDashboard();
+    } else {
+      showLogin();
+    }
+  } catch (error) {
+    showLogin();
+    message(loginMessage, error instanceof Error ? error.message : "Please sign in to continue.", true);
+  }
+</script>
