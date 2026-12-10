@@ -115,10 +115,10 @@
   ) {
     list.replaceChildren();
     const programById = new Map<string, Program>(
-      programs.map((item) => [item.id, item]),
+      programs.map((item) => [item.id, item] as const),
     );
     const countryById = new Map<string, Country>(
-      countries.map((item) => [item.id, item]),
+      countries.map((item) => [item.id, item] as const),
     );
     const translationByProduct = new Map<string, Translation>();
     for (const translation of translations) {
@@ -142,7 +142,7 @@
     }
 
     const productById = new Map<string, DraftProduct>(
-      products.map((item) => [item.id, item]),
+      products.map((item) => [item.id, item] as const),
     );
     for (const offer of jumiaOffers) {
       const product = productById.get(offer.product_id);
