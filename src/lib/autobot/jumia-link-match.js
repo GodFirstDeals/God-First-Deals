@@ -41,7 +41,7 @@ export function compareJumiaProductDestination(candidateUrl, resolvedDestination
 /**
  * Fail-closed queue decision. A short URL alone can never be marked matched.
  */
-export function assessJumiaManualLink({ candidateUrl, affiliateUrl, resolvedDestinationUrl }) {
+export function assessJumiaManualLink({ candidateUrl, affiliateUrl, resolvedDestinationUrl = null }) {
   if (typeof affiliateUrl !== "string") {
     return { accepted: false, status: "rejected", reason: "A JForce affiliate link is required." };
   }
