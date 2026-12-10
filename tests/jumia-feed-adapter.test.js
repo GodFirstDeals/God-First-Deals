@@ -4,6 +4,7 @@ import { prepareJumiaFeedBatch } from "../src/lib/autobot/jumia-feed-adapter.js"
 
 const NOW = Date.parse("2026-12-10T12:00:00.000Z");
 
+/** @returns {any} */
 function validFeed(overrides = {}) {
   return {
     schema_version: 1,
@@ -49,19 +50,19 @@ test("prepares a valid Nigerian Jumia partner feed without claiming verification
 test("rejects a feed from an unsupported country rather than guessing currency", () => {
   const result = prepareJumiaFeedBatch(validFeed({ country_code: "GH" }), { now: NOW });
   assert.equal(result.accepted, false);
-  assert.match(result.errors.join(" "), /does not yet support/);
+  assert.match((result.errors ?? []).join(" "), /does not yet support/);
 });
 
 test("rejects stale feed timestamps older than six hours", () => {
   const result = prepareJumiaFeedBatch(validFeed({ generated_at: "2026-12-10T05:59:00.000Z" }), { now: NOW });
   assert.equal(result.accepted, false);
-  assert.match(result.errors.join(" "), /older than six hours/);
+  assert.match((result.errors ?? []).join(" "), /older than six hours/);
 });
 
 test("rejects a future feed timestamp", () => {
   const result = prepareJumiaFeedBatch(validFeed({ generated_at: "2026-12-10T12:10:00.000Z" }), { now: NOW });
   assert.equal(result.accepted, false);
-  assert.match(result.errors.join(" "), /future/);
+  assert.match((result.errors ?? []).join(" "), /future/);
 });
 
 test("rejects non-HTTPS feed and product URLs", () => {
@@ -71,7 +72,7 @@ test("rejects non-HTTPS feed and product URLs", () => {
   badProduct.records[0].product_url = "http://www.jumia.com.ng/product/123";
   const result = prepareJumiaFeedBatch(badProduct, { now: NOW });
   assert.equal(result.preparedCount, 0);
-  assert.match(result.rejected[0].errors.join(" "), /product_url must be HTTPS/);
+  assert.match((result.rejected?.[0]?.errors ?? []).join(" "), /product_url must be HTTPS/);
 });
 
 test("rejects invalid currency and malformed prices", () => {
@@ -80,15 +81,15 @@ test("rejects invalid currency and malformed prices", () => {
   feed.records[0].price = -1;
   const result = prepareJumiaFeedBatch(feed, { now: NOW });
   assert.equal(result.preparedCount, 0);
-  assert.match(result.rejected[0].errors.join(" "), /currency/);
-  assert.match(result.rejected[0].errors.join(" "), /positive number/);
+  assert.match((result.rejected?.[0]?.errors ?? []).join(" "), /currency/);
+  assert.match((result.rejected?.[0]?.errors ?? []).join(" "), /positive number/);
 });
 
 test("rejects list prices below the current price", () => {
   const feed = validFeed();
   feed.records[0].list_price = 100;
   const result = prepareJumiaFeedBatch(feed, { now: NOW });
-  assert.match(result.rejected[0].errors.join(" "), /cannot be lower/);
+  assert.match((result.rejected?.[0]?.errors ?? []).join(" "), /cannot be lower/);
 });
 
 test("rejects duplicate external product IDs in one feed", () => {
@@ -96,7 +97,7 @@ test("rejects duplicate external product IDs in one feed", () => {
   feed.records.push({ ...feed.records[0] });
   const result = prepareJumiaFeedBatch(feed, { now: NOW });
   assert.equal(result.preparedCount, 1);
-  assert.match(result.rejected[0].errors.join(" "), /Duplicate/);
+  assert.match((result.rejected?.[0]?.errors ?? []).join(" "), /Duplicate/);
 });
 
 test("does not accept malformed rows", () => {
@@ -121,7 +122,7 @@ test("rejects an old per-record price observation even when the feed envelope is
   feed.records[0].observed_at = "2026-12-10T05:00:00.000Z";
   const result = prepareJumiaFeedBatch(feed, { now: NOW });
   assert.equal(result.preparedCount, 0);
-  assert.match(result.rejected[0].errors.join(" "), /older than six hours/);
+  assert.match((result.rejected?.[0]?.errors ?? []).join(" "), /older than six hours/);
 });
 
 test("rejects missing affiliate URLs and missing product identity", () => {
@@ -130,8 +131,8 @@ test("rejects missing affiliate URLs and missing product identity", () => {
   feed.records[0].external_product_id = "";
   const result = prepareJumiaFeedBatch(feed, { now: NOW });
   assert.equal(result.preparedCount, 0);
-  assert.match(result.rejected[0].errors.join(" "), /affiliate_url/);
-  assert.match(result.rejected[0].errors.join(" "), /external_product_id/);
+  assert.match((result.rejected?.[0]?.errors ?? []).join(" "), /affiliate_url/);
+  assert.match((result.rejected?.[0]?.errors ?? []).join(" "), /external_product_id/);
 });
 
 test("accepts a feed with optional seller evidence absent but leaves it unverified", () => {
