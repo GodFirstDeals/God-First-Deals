@@ -5,6 +5,7 @@ import { validateProduct } from "../src/lib/autobot/validation.js";
 const NOW = Date.parse("2026-12-10T12:00:00.000Z");
 const VERIFIED_AT = "2026-12-10T07:00:00.000Z";
 
+/** @returns {any} */
 function validProduct() {
   return {
     network: "jumia",
@@ -71,6 +72,7 @@ function validProduct() {
   };
 }
 
+/** @param {any} product @param {string} gate */
 function expectFailure(product, gate) {
   const report = validateProduct(product, "NG", { now: NOW });
   assert.equal(report.checks.find((item) => item.gate === gate)?.passed, false);
