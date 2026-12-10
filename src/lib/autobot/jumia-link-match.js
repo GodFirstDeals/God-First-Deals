@@ -40,6 +40,7 @@ export function compareJumiaProductDestination(candidateUrl, resolvedDestination
 
 /**
  * Fail-closed queue decision. A short URL alone can never be marked matched.
+ * @param {{ candidateUrl: string, affiliateUrl: string, resolvedDestinationUrl?: string | null }} input
  */
 export function assessJumiaManualLink({ candidateUrl, affiliateUrl, resolvedDestinationUrl = null }) {
   if (typeof affiliateUrl !== "string") {
