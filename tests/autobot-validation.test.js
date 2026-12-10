@@ -1,0 +1,194 @@
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  validateProduct,
+} from "../src/lib/autobot/validation.js";
+
+// A sample product that passes every validation requirement.
+function validProduct() {
+  return {
+    network: "jumia",
+
+    rating: 4.5,
+    reviewCount: 120,
+
+    sellerPositiveRating: 95,
+    sellerMonthsSelling: 18,
+
+    badgeCapabilityVerified: true,
+    trustBadgeCheckAvailable: true,
+    trustBadges: ["Official Store"],
+
+    currentPrice: 80,
+    currency: "NGN",
+    claimedDiscountPercent: 10,
+
+    priceHistory: [
+      { price: 100, currency: "NGN", verified: true },
+      { price: 90, currency: "NGN", verified: true },
+    ],
+
+    countryOffers: [
+      {
+        countryCode: "NG",
+        verified: true,
+        inStock: true,
+        deliverable: true,
+        price: 80,
+        currency: "NGN",
+      },
+    ],
+
+    images: [
+      {
+        url: "https://example.com/product.jpg",
+        verified: true,
+        relevant: true,
+      },
+    ],
+
+    description: "Product description based on verified facts.",
+    descriptionVerified: true,
+
+    affiliateUrl: "https://example.com/affiliate-link",
+    affiliateLinkVerified: true,
+  };
+}
+
+// Helper to confirm that a particular requirement fails.
+function failedGate(product, gate, country = "NG") {
+  const report = validateProduct(product, country);
+
+  assert.equal(
+    report.checks.find((item) => item.gate === gate)?.passed,
+    false,
+    `Expected ${gate} to fail`
+  );
+
+  assert.equal(report.eligible, false);
+
+  assert.ok(
+    report.failures.some((item) => item.gate === gate)
+  );
+}
+
+// TEST 1: Fully qualified product.
+test("approves a product when every requirement passes", () => {
+  const report = validateProduct(validProduct(), "NG");
+
+  assert.equal(report.eligible, true);
+  assert.equal(report.failures.length, 0);
+
+  assert.equal(
+    report.status,
+    "approved_for_publication_review"
+  );
+});
+
+// TEST 2: Product rating below 4.0.
+test("rejects a product below 4.0 rating", () => {
+  const product = validProduct();
+  product.rating = 3.9;
+
+  failedGate(product, "product_rating");
+});
+
+// TEST 3: Fewer than 50 reviews.
+test("rejects a product with fewer than 50 reviews", () => {
+  const product = validProduct();
+  product.reviewCount = 49;
+
+  failedGate(product, "review_count");
+});
+
+// TEST 4: Seller rating below 85%.
+test("rejects a seller below 85% positive rating", () => {
+  const product = validProduct();
+  product.sellerPositiveRating = 84;
+
+  failedGate(product, "seller_rating");
+});
+
+// TEST 5: Seller history below six months.
+test("rejects a seller with less than six months history", () => {
+  const product = validProduct();
+  product.sellerMonthsSelling = 5;
+
+  failedGate(product, "seller_history");
+});
+
+// TEST 6: Missing recognised trust badge.
+test("rejects a product without a recognised trust badge", () => {
+  const product = validProduct();
+  product.trustBadges = [];
+
+  failedGate(product, "trust_badge");
+});
+
+// TEST 7: Insufficient verified price history.
+test("rejects a product without sufficient verified price history", () => {
+  const product = validProduct();
+
+  product.priceHistory = [
+    { price: 90, currency: "NGN", verified: true },
+  ];
+
+  failedGate(product, "genuine_price");
+});
+
+// TEST 8: Fake or unsupported discount.
+test("rejects an unsupported advertised discount", () => {
+  const product = validProduct();
+  product.claimedDiscountPercent = 30;
+
+  failedGate(product, "genuine_price");
+});
+
+// TEST 9: Product unavailable in selected country.
+test("rejects a product unavailable in the selected country", () => {
+  const product = validProduct();
+
+  failedGate(product, "stock_and_delivery", "GH");
+});
+
+// TEST 10: Missing product images.
+test("rejects missing product images", () => {
+  const product = validProduct();
+  product.images = [];
+
+  failedGate(product, "product_images");
+});
+
+// TEST 11: Unverified product description.
+test("rejects an unverified product description", () => {
+  const product = validProduct();
+  product.descriptionVerified = false;
+
+  failedGate(product, "product_description");
+});
+
+// TEST 12: Unverified affiliate link.
+test("rejects an unverified affiliate link", () => {
+  const product = validProduct();
+  product.affiliateLinkVerified = false;
+
+  failedGate(product, "affiliate_link");
+});
+
+// TEST 13: Missing country-specific price.
+test("rejects a missing country-specific price", () => {
+  const product = validProduct();
+  Object.assign(product.countryOffers[0], { price: null });
+
+  failedGate(product, "market_price");
+});
+
+// TEST 14: Missing product rating.
+test("rejects missing product rating instead of assuming approval", () => {
+  const product = validProduct();
+  Reflect.deleteProperty(product, 'rating');
+
+  failedGate(product, "product_rating");
+});
