@@ -1,5 +1,4 @@
 begin;
-begin;
 
 -- Public catalogue reads are served only when the selected country's latest
 -- evidence confirms stock, delivery, tax/import status, a valid affiliate link,
@@ -43,7 +42,7 @@ as $$
     ap.network
   from public.products p
   join public.product_translations t on t.product_id = p.id
-  join public.countries c on c.default_locale = t.locale
+  join public.countries c on c.code = upper(trim(p_country_code))
   join public.product_offers o on o.product_id = p.id and o.country_id = c.id
   join public.affiliate_programs ap on ap.id = o.affiliate_program_id
   join public.affiliate_accounts aa
@@ -185,8 +184,7 @@ as $$
   order by p.published_at desc;
 $$;
 
-revoke all on function public.get_verified_country_catalogue(text) from public;
-grant execute on function public.get_verified_country_catalogue(text) to anon, authenticated;
+revoke all on function public.get_verified_country_catalogue(text, text) from public;
+grant execute on function public.get_verified_country_catalogue(text, text) to anon, authenticated;
 
-commit;
 commit;
