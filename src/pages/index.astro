@@ -97,7 +97,7 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
     search?.addEventListener('input', apply);
     if (params.get('type') === 'trending') { selected = 'trending'; buttons.forEach((button) => button.classList.toggle('active', button.dataset.filter === 'trending')); }
     const getSelectedCountryCode = () => {
-      try { return localStorage.getItem('gfd-shopping-country') || ''; } catch { return ''; }
+      try { return sessionStorage.getItem('gfd-shopping-country') || ''; } catch { return ''; }
     };
     let currentCountryCode = getSelectedCountryCode();
     if (currentCountryCode) void loadPublishedCatalogue(currentCountryCode);
