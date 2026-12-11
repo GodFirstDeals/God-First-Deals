@@ -42,6 +42,23 @@ function safeHttpsUrl(value, hosts) {
   }
 }
 
+function safeRedirectUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      !isAllowedRedirectHost(url.hostname) ||
+      url.username ||
+      url.password ||
+      url.port
+    ) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
 function productId(url) {
   const match = url.pathname.match(/-((?:(?:mpg|[a-z]{2,5})[a-z0-9]{5,}|[0-9]{6,}))\.html$/i);
   return match ? match[1].toLowerCase() : null;
@@ -152,17 +169,11 @@ async function resolveJumiaDestination(affiliateUrl) {
       } catch {
         return { ok: false, reason: "The affiliate link returned an invalid redirect." };
       }
-      const safeNext = safeHttpsUrl(next.toString(), new Set([
-        ...EXACT_ALLOWED_REDIRECT_HOSTS,
-        JUMIA_NG_ROOT,
-        current.hostname.toLowerCase(),
-      ]));
-      // Permit only Jumia Nigeria's own domain and its subdomains, plus the
-      // exact Jumia short-link host. Never follow arbitrary third-party hosts.
-      if (safeNext && !isAllowedRedirectHost(safeNext.hostname)) {
+      const safeNext = safeRedirectUrl(next.toString());
+      if (!safeNext) {
         return {
           ok: false,
-          reason: `The link redirected to an unapproved host (${safeNext.hostname.toLowerCase()}). No request was sent to that host.`,
+          reason: `The link redirected to an unapproved host (${next.hostname.toLowerCase()}). No request was sent to that host.`,
         };
       }
       if (!safeNext) {
