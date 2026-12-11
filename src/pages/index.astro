@@ -50,7 +50,7 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
       imageLink.setAttribute('aria-label', 'View ' + translation.name);
       const imageWrap = document.createElement('div'); imageWrap.className = 'card-image';
       const img = document.createElement('img'); img.src = image.image_url; img.alt = image.alt_text || translation.name; img.loading = 'lazy'; img.decoding = 'async';
-      const network = document.createElement('span'); network.className = 'network-badge'; network.textContent = offer.network || 'Marketplace';
+      const network = document.createElement('span'); network.className = 'network-badge'; network.textContent = 'Marketplace';
       const arrow = document.createElement('span'); arrow.className = 'card-arrow'; arrow.textContent = '↗';
       imageWrap.append(img, network, arrow); imageLink.append(imageWrap);
       const body = document.createElement('div'); body.className = 'card-content';
@@ -83,17 +83,13 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
           supabase.from('product_offers').select('product_id,affiliate_url,price,currency_code,affiliate_program_id').in('product_id',ids).eq('country_id',country.id).eq('is_active',true).eq('link_validation_status','valid')
         ]);
         if(translations.error||images.error||offers.error) throw new Error('Could not load approved product details.');
-        const programIds=[...new Set((offers.data||[]).map((o:any)=>o.affiliate_program_id))];
-        const programs=programIds.length ? await supabase.from('affiliate_programs').select('id,network').in('id',programIds) : {data:[],error:null};
-        if(programs.error) throw programs.error;
-        const programMap=new Map((programs.data||[]).map((p:any)=>[p.id,p.network]));
         const rows=[];
         for(const product of products){
           const translation=(translations.data||[]).find((t:any)=>t.product_id===product.id);
           const image=(images.data||[]).find((i:any)=>i.product_id===product.id);
           const offer=(offers.data||[]).find((o:any)=>o.product_id===product.id);
           if(!translation||!image||!offer||!offer.affiliate_url) continue;
-          rows.push(makeCard(product,translation,image,{...offer,network:programMap.get(offer.affiliate_program_id)}));
+          rows.push(makeCard(product,translation,image,offer));
         }
         grid.replaceChildren(...rows); cards=[...grid.querySelectorAll<HTMLElement>('[data-product-card]')];
         if(status) status.hidden=true;
