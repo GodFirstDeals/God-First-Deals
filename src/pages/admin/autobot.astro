@@ -168,7 +168,7 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
     if (nigeriaOption) nigeriaOption.setAttribute("selected", "");
   }
 
-  function renderResults(report) {
+  function renderResults(report, countryCode) {
     resultsArea.replaceChildren();
     const summary = document.createElement("div");
     summary.className = "summary-grid";
@@ -231,6 +231,33 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
         gates.append(item);
       }
       card.append(head, gates);
+      if (passed) {
+        const publish = document.createElement("button");
+        publish.type = "button";
+        publish.className = "primary-button";
+        publish.textContent = "Approve & publish";
+        publish.style.marginTop = "16px";
+        publish.addEventListener("click", async () => {
+          publish.disabled = true;
+          publish.textContent = "Rechecking evidence…";
+          try {
+            const { data, error } = await supabase.rpc("publish_product_after_review", {
+              p_product_id: result.productId,
+              p_country_code: countryCode,
+            });
+            if (error) throw new Error(error.message || "Publication was blocked.");
+            publish.textContent = "Published";
+            publish.setAttribute("disabled", "");
+            message(runMessage, "Product published successfully for " + countryCode + ". It is now eligible to appear in the public catalogue.");
+            runForm.requestSubmit();
+          } catch (error) {
+            publish.disabled = false;
+            publish.textContent = "Approve & publish";
+            message(runMessage, error instanceof Error ? error.message : "Publication was blocked by a required check.", true);
+          }
+        });
+        card.append(publish);
+      }
       list.append(card);
     }
     resultsArea.append(list);
@@ -276,7 +303,7 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
       const countryCode = selectedOption?.getAttribute("value");
       if (!countryCode) throw new Error("Choose a destination country before running validation.");
       const report = await validateDraftProductsForCountry(countryCode, supabase);
-      renderResults(report);
+      renderResults(report, countryCode);
       message(runMessage, "Completed read-only validation for " + report.country + ".");
     } catch (error) {
       message(runMessage, error instanceof Error ? error.message : "Validation could not be completed.", true);
