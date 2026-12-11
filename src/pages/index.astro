@@ -1,8 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { activeProducts, categories, slugify } from '../data/products';
-import ProductCard from '../components/ProductCard.astro';
-const featured = activeProducts.filter((p) => p.featured);
+import { categories, slugify } from '../data/products';
 const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','⌖','◇'];
 ---
 <BaseLayout>
@@ -13,19 +11,22 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
     </section>
     <section class="trust-strip shell"><span><b>✳</b> Curated marketplace finds</span><span><b>↗</b> Shop directly with retailers</span><span><b>♡</b> New discoveries to explore</span></section>
     <section class="category-section shell" aria-labelledby="category-heading"><div class="section-heading"><div><span class="eyebrow">A PLACE TO START</span><h2 id="category-heading">Browse by category</h2></div><a class="text-link" href="/categories/">See all categories <span>↗</span></a></div><div class="category-grid">{categories.map((category, i) => <a class="category-chip" href={`/categories/${slugify(category)}/`}><span class="category-icon">{categoryIcons[i]}</span><span>{category}</span><span class="chip-arrow">↗</span></a>)}</div></section>
-    <section class="products-section shell" id="discover"><div class="section-heading products-heading"><div><span class="eyebrow">THE GOOD FINDS EDIT</span><h2>Worth a closer look</h2><p>Curated picks for useful upgrades and everyday moments.</p></div><form class="search-form" role="search" action="/" method="get"><label class="visually-hidden" for="product-search">Search deals</label><span aria-hidden="true">⌕</span><input id="product-search" name="q" type="search" placeholder="Search deals..." /><button aria-label="Search">↗</button></form></div><div class="filter-row" role="group" aria-label="Filter products"><button class="filter-pill active" data-filter="all">All finds</button><button class="filter-pill" data-filter="trending">Trending</button><button class="filter-pill" data-filter="Power & Charging">Power & Charging</button><button class="filter-pill" data-filter="Home & Living">Home & Living</button></div><div class="product-grid" id="product-grid">{featured.map((product) => <ProductCard product={product} />)}</div><p class="empty-state" hidden>No finds match that search. Try another term or browse all categories.</p></section>
+    <section class="products-section shell" id="discover"><div class="section-heading products-heading"><div><span class="eyebrow">THE GOOD FINDS EDIT</span><h2>Worth a closer look</h2><p>Curated picks for useful upgrades and everyday moments.</p></div><form class="search-form" role="search" action="/" method="get"><label class="visually-hidden" for="product-search">Search deals</label><span aria-hidden="true">⌕</span><input id="product-search" name="q" type="search" placeholder="Search deals..." /><button aria-label="Search">↗</button></form></div><div class="filter-row" role="group" aria-label="Filter products"><button class="filter-pill active" data-filter="all">All finds</button><button class="filter-pill" data-filter="trending">Trending</button><button class="filter-pill" data-filter="Power & Charging">Power & Charging</button><button class="filter-pill" data-filter="Home & Living">Home & Living</button></div><div class="product-grid" id="product-grid"><p class="empty-state" id="catalogue-status">Loading approved finds…</p></div><p class="empty-state" hidden>No finds match that search. Try another term or browse all categories.</p></section>
     <section class="feature-banner shell"><div><span class="eyebrow">A LITTLE MORE INTENTIONAL</span><h2>Good finds.<br /><em>Clear choices.</em></h2><p>We bring interesting marketplace picks together, so you can explore and decide what works for you.</p><a class="button button-light" href="/about/">Get to know us <span>↗</span></a></div><div class="banner-art"><span class="banner-star">✳</span><span class="banner-ring"></span><span class="banner-word">thoughtfully<br />found.</span></div></section>
     <section class="disclosure-note shell"><span class="disclosure-icon">ⓘ</span><p><b>A note about affiliate links</b><br />Some links on this site are affiliate links. If you buy through them, we may earn a commission at no extra cost to you. <a href="/affiliate-disclosure/">Learn more</a>.</p></section>
   </main>
   <script>
-    const cards = [...document.querySelectorAll<HTMLElement>('[data-product-card]')];
+    import { supabase } from '../lib/supabase';
+    const grid = document.querySelector<HTMLElement>('#product-grid');
+    const status = document.querySelector<HTMLElement>('#catalogue-status');
     const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
     const search = document.querySelector<HTMLInputElement>('#product-search');
-    const empty = document.querySelector<HTMLElement>('.empty-state');
+    const empty = document.querySelector<HTMLElement>('.empty-state:not(#catalogue-status)');
     const params = new URLSearchParams(location.search);
     const initialQuery = params.get('q');
     if (search && initialQuery) search.value = initialQuery;
     let selected = 'all';
+    let cards: HTMLElement[] = [];
     const apply = () => {
       const query = search?.value.trim().toLowerCase() || '';
       let shown = 0;
@@ -37,6 +38,71 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
       });
       if (empty) empty.hidden = shown !== 0;
     };
+    function makeCard(product: any, translation: any, image: any, offer: any) {
+      const article = document.createElement('article');
+      article.className = 'product-card';
+      article.dataset.productCard = '';
+      article.dataset.category = 'Marketplace finds';
+      article.dataset.trending = 'false';
+      const href = '/product/?id=' + encodeURIComponent(product.id);
+      const imageLink = document.createElement('a');
+      imageLink.className = 'card-image-link'; imageLink.href = href;
+      imageLink.setAttribute('aria-label', 'View ' + translation.name);
+      const imageWrap = document.createElement('div'); imageWrap.className = 'card-image';
+      const img = document.createElement('img'); img.src = image.image_url; img.alt = image.alt_text || translation.name; img.loading = 'lazy'; img.decoding = 'async';
+      const network = document.createElement('span'); network.className = 'network-badge'; network.textContent = offer.network || 'Marketplace';
+      const arrow = document.createElement('span'); arrow.className = 'card-arrow'; arrow.textContent = '↗';
+      imageWrap.append(img, network, arrow); imageLink.append(imageWrap);
+      const body = document.createElement('div'); body.className = 'card-content';
+      const category = document.createElement('span'); category.className = 'card-category'; category.textContent = 'VERIFIED FIND';
+      const title = document.createElement('h3'); const titleLink = document.createElement('a'); titleLink.href = href; titleLink.textContent = translation.name; title.append(titleLink);
+      const desc = document.createElement('p'); desc.textContent = translation.short_description || translation.description || '';
+      const bottom = document.createElement('div'); bottom.className = 'card-bottom';
+      const detail = document.createElement('a'); detail.className = 'card-detail-link'; detail.href = href; detail.textContent = 'Explore find →';
+      const retailer = document.createElement('a'); retailer.className = 'retailer-link'; retailer.href = offer.affiliate_url; retailer.target = '_blank'; retailer.rel = 'sponsored nofollow noopener noreferrer'; retailer.textContent = 'Shop at ' + (offer.network || 'retailer') + ' ↗';
+      bottom.append(detail, retailer); body.append(category, title, desc, bottom); article.append(imageLink, body);
+      if (offer.price != null && offer.currency_code) {
+        const price = document.createElement('p'); price.className = 'card-price';
+        try { price.textContent = new Intl.NumberFormat(undefined, { style: 'currency', currency: offer.currency_code }).format(Number(offer.price)); } catch { price.textContent = offer.currency_code + ' ' + offer.price; }
+        body.insertBefore(price, bottom);
+      }
+      return article;
+    }
+    async function loadPublishedCatalogue() {
+      if (!grid) return;
+      try {
+        const { data: country, error: countryError } = await supabase.from('countries').select('id').eq('code','NG').eq('is_active',true).maybeSingle();
+        if (countryError || !country) throw new Error('Nigeria catalogue is not configured yet.');
+        const { data: products, error: productError } = await supabase.from('products').select('id,slug,is_trending,published_at').eq('status','published').order('published_at',{ascending:false});
+        if (productError) throw productError;
+        if (!products?.length) { if(status) status.textContent = 'No approved products are published yet. Please check back soon.'; return; }
+        const ids = products.map((p:any)=>p.id);
+        const [translations, images, offers] = await Promise.all([
+          supabase.from('product_translations').select('product_id,locale,name,short_description,description').in('product_id',ids),
+          supabase.from('product_images').select('product_id,image_url,alt_text,position').in('product_id',ids).eq('is_active',true).order('position'),
+          supabase.from('product_offers').select('product_id,affiliate_url,price,currency_code,affiliate_program_id').in('product_id',ids).eq('country_id',country.id).eq('is_active',true).eq('link_validation_status','valid')
+        ]);
+        if(translations.error||images.error||offers.error) throw new Error('Could not load approved product details.');
+        const programIds=[...new Set((offers.data||[]).map((o:any)=>o.affiliate_program_id))];
+        const programs=programIds.length ? await supabase.from('affiliate_programs').select('id,network').in('id',programIds) : {data:[],error:null};
+        if(programs.error) throw programs.error;
+        const programMap=new Map((programs.data||[]).map((p:any)=>[p.id,p.network]));
+        const rows=[];
+        for(const product of products){
+          const translation=(translations.data||[]).find((t:any)=>t.product_id===product.id);
+          const image=(images.data||[]).find((i:any)=>i.product_id===product.id);
+          const offer=(offers.data||[]).find((o:any)=>o.product_id===product.id);
+          if(!translation||!image||!offer||!offer.affiliate_url) continue;
+          rows.push(makeCard(product,translation,image,{...offer,network:programMap.get(offer.affiliate_program_id)}));
+        }
+        grid.replaceChildren(...rows); cards=[...grid.querySelectorAll<HTMLElement>('[data-product-card]')];
+        if(status) status.hidden=true;
+        if(!rows.length && status) { status.hidden=false; status.textContent='No published products have a complete active Nigerian offer yet.'; }
+        apply();
+      } catch (error) {
+        if(status) { status.hidden=false; status.textContent='Approved products could not be loaded right now. Please refresh later.'; }
+      }
+    }
     buttons.forEach((button) => button.addEventListener('click', () => {
       selected = button.dataset.filter || 'all';
       buttons.forEach((item) => item.classList.toggle('active', item === button));
@@ -44,6 +110,6 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
     }));
     search?.addEventListener('input', apply);
     if (params.get('type') === 'trending') { selected = 'trending'; buttons.forEach((button) => button.classList.toggle('active', button.dataset.filter === 'trending')); }
-    apply();
-  </script>
+    void loadPublishedCatalogue();
+  </script>t>
 </BaseLayout>
