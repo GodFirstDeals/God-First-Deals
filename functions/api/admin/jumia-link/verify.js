@@ -1,9 +1,6 @@
 const ALLOWED_START_HOSTS = new Set(["jmia.io", "jforce.jumia.com.ng"]);
-const ALLOWED_REDIRECT_HOSTS = new Set([
-  "jmia.io",
-  "jforce.jumia.com.ng",
-  "www.jumia.com.ng",
-]);
+const EXACT_ALLOWED_REDIRECT_HOSTS = new Set(["jmia.io"]);
+const JUMIA_NG_ROOT = "jumia.com.ng";
 const JUMIA_HOST = "www.jumia.com.ng";
 const MAX_REDIRECTS = 5;
 const REQUEST_TIMEOUT_MS = 7000;
@@ -19,6 +16,13 @@ function json(status, payload) {
       "referrer-policy": "no-referrer",
     },
   });
+}
+
+function isAllowedRedirectHost(hostname) {
+  const host = hostname.toLowerCase();
+  return EXACT_ALLOWED_REDIRECT_HOSTS.has(host) ||
+    host === JUMIA_NG_ROOT ||
+    host.endsWith("." + JUMIA_NG_ROOT);
 }
 
 function safeHttpsUrl(value, hosts) {
@@ -114,8 +118,11 @@ async function resolveJumiaDestination(affiliateUrl) {
   }
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    if (!ALLOWED_REDIRECT_HOSTS.has(current.hostname.toLowerCase())) {
-      return { ok: false, reason: "The link redirected to an unapproved host." };
+    if (!isAllowedRedirectHost(current.hostname)) {
+      return {
+        ok: false,
+        reason: `The link redirected to an unapproved host (${current.hostname.toLowerCase()}). No request was sent to that host.`,
+      };
     }
 
     let response;
@@ -145,7 +152,19 @@ async function resolveJumiaDestination(affiliateUrl) {
       } catch {
         return { ok: false, reason: "The affiliate link returned an invalid redirect." };
       }
-      const safeNext = safeHttpsUrl(next.toString(), ALLOWED_REDIRECT_HOSTS);
+      const safeNext = safeHttpsUrl(next.toString(), new Set([
+        ...EXACT_ALLOWED_REDIRECT_HOSTS,
+        JUMIA_NG_ROOT,
+        current.hostname.toLowerCase(),
+      ]));
+      // Permit only Jumia Nigeria's own domain and its subdomains, plus the
+      // exact Jumia short-link host. Never follow arbitrary third-party hosts.
+      if (safeNext && !isAllowedRedirectHost(safeNext.hostname)) {
+        return {
+          ok: false,
+          reason: `The link redirected to an unapproved host (${safeNext.hostname.toLowerCase()}). No request was sent to that host.`,
+        };
+      }
       if (!safeNext) {
         return { ok: false, reason: "The affiliate link redirected outside the approved HTTPS hosts." };
       }
