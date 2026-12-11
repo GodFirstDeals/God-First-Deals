@@ -12,11 +12,12 @@ export function getStaticPaths() {
 const { id } = Astro.props as { id: string };
 ---
 <BaseLayout title="Product | God First Deals" description="View an approved product from God First Deals.">
-  <main id="main" class="shell listing-page">
+  <main id="main" class="shell listing-page" data-product-id={id}>
     <p class="page-intro">Opening the current approved product listing…</p>
     <a href={`/product/?id=${encodeURIComponent(id)}`}>Continue to product details</a>
   </main>
-  <script define:vars={{ productId: id }}>
-    window.location.replace('/product/?id=' + encodeURIComponent(productId));
+  <script is:inline>
+    const productId = document.querySelector<HTMLElement>('[data-product-id]')?.dataset.productId;
+    if (productId) window.location.replace('/product/?id=' + encodeURIComponent(productId));
   </script>
 </BaseLayout>
