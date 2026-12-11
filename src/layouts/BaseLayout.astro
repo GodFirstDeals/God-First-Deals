@@ -140,8 +140,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
           if (!parent || ['SCRIPT','STYLE'].includes(parent.tagName)) continue;
           if (!originalTextNodes.has(textNode)) originalTextNodes.set(textNode,textNode.textContent || '');
           const original = originalTextNodes.get(textNode) || '';
-          const leading = original.match(/^\\s*/)?.[0] || '';
-          const trailing = original.match(/\\s*$/)?.[0] || '';
+          const leading = original.match(/^\s*/)?.[0] || '';
+          const trailing = original.match(/\s*$/)?.[0] || '';
           const phrase = original.trim();
           const translated = translateUI(phrase,language.code);
           textNode.textContent = leading + translated + trailing;
