@@ -1,0 +1,63 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+<BaseLayout title="Product details | God First Deals" description="Explore an approved marketplace find from God First Deals.">
+  <main id="main" class="shell detail-page">
+    <div class="breadcrumbs"><a href="/">Home</a><span> / </span><span>Approved find</span></div>
+    <p id="product-state" class="page-intro">Loading approved product details…</p>
+    <section id="published-product" class="detail-layout" hidden>
+      <div class="gallery">
+        <div class="main-image"><img id="published-image" alt="" /><span class="network-badge" id="published-network"></span></div>
+      </div>
+      <div class="detail-copy">
+        <span class="eyebrow">APPROVED MARKETPLACE FIND</span>
+        <h1 id="published-name"></h1>
+        <p class="detail-description" id="published-description"></p>
+        <p id="published-price" class="page-intro"></p>
+        <div class="retailer-line"><span class="retailer-dot"></span>Destination market: <b>Nigeria</b></div>
+        <a id="published-buy" class="button button-dark buy-button" target="_blank" rel="sponsored nofollow noopener noreferrer">View at retailer <span>↗</span></a>
+        <p class="affiliate-hint">You’ll continue to the retailer’s site. We may earn a commission from qualifying purchases.</p>
+        <p class="product-caveat">Price and availability are based on the latest verified country offer. Please confirm final details with the retailer before purchase.</p>
+      </div>
+    </section>
+  </main>
+  <script>
+    import { supabase } from "../lib/supabase";
+    const state=document.querySelector<HTMLElement>("#product-state");
+    const section=document.querySelector<HTMLElement>("#published-product");
+    const params=new URLSearchParams(location.search);
+    const productId=params.get("id");
+    const setText=(selector:string,value:string)=>{const el=document.querySelector<HTMLElement>(selector);if(el)el.textContent=value;};
+    async function loadProduct(){
+      if(!productId){if(state)state.textContent="This product link is incomplete.";return;}
+      try{
+        const {data:product,error}=await supabase.from("products").select("id,status").eq("id",productId).eq("status","published").maybeSingle();
+        if(error||!product)throw new Error("This product is not currently published.");
+        const {data:country,error:countryError}=await supabase.from("countries").select("id").eq("code","NG").eq("is_active",true).maybeSingle();
+        if(countryError||!country)throw new Error("The Nigerian offer is not available.");
+        const [translation,image,offer]=await Promise.all([
+          supabase.from("product_translations").select("name,description,locale").eq("product_id",productId).limit(1).maybeSingle(),
+          supabase.from("product_images").select("image_url,alt_text").eq("product_id",productId).eq("is_active",true).order("position").limit(1).maybeSingle(),
+          supabase.from("product_offers").select("affiliate_url,price,currency_code,affiliate_program_id").eq("product_id",productId).eq("country_id",country.id).eq("is_active",true).eq("link_validation_status","valid").limit(1).maybeSingle()
+        ]);
+        if(translation.error||image.error||offer.error||!translation.data||!image.data||!offer.data||!offer.data.affiliate_url)throw new Error("A complete, active Nigerian offer is not available.");
+        const {data:program}=await supabase.from("affiliate_programs").select("network").eq("id",offer.data.affiliate_program_id).maybeSingle();
+        const img=document.querySelector<HTMLImageElement>("#published-image");
+        if(img){img.src=image.data.image_url;img.alt=image.data.alt_text||translation.data.name;}
+        setText("#published-name",translation.data.name);
+        setText("#published-description",translation.data.description||"");
+        setText("#published-network",program?.network||"Marketplace");
+        if(offer.data.price!=null&&offer.data.currency_code){
+          try{setText("#published-price",new Intl.NumberFormat(undefined,{style:"currency",currency:offer.data.currency_code}).format(Number(offer.data.price));}
+          catch{setText("#published-price",offer.data.currency_code+" "+offer.data.price);}
+        }
+        const buy=document.querySelector<HTMLAnchorElement>("#published-buy");
+        if(buy){buy.href=offer.data.affiliate_url;buy.textContent="View at "+(program?.network||"retailer")+" ↗";}
+        if(section)section.hidden=false;
+        if(state)state.hidden=true;
+        document.title=translation.data.name+" | God First Deals";
+      }catch(error){if(state)state.textContent=error instanceof Error?error.message:"Product details could not be loaded.";}
+    }
+    void loadProduct();
+  </script>
+</BaseLayout>
