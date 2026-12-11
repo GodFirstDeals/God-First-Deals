@@ -35,18 +35,19 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         if(error||!product)throw new Error("This product is not currently published.");
         const {data:country,error:countryError}=await supabase.from("countries").select("id,name").eq("code",countryCode).eq("is_active",true).maybeSingle();
         if(countryError||!country)throw new Error("Your selected country is not configured.");
-        const [translation,image,offer]=await Promise.all([
-          supabase.from("product_translations").select("name,description,locale").eq("product_id",productId).limit(1).maybeSingle(),
-          supabase.from("product_images").select("image_url,alt_text").eq("product_id",productId).eq("is_active",true).order("position").limit(1).maybeSingle(),
-          supabase.from("product_offers").select("affiliate_url,price,currency_code").eq("product_id",productId).eq("country_id",country.id).eq("is_active",true).eq("link_validation_status","valid").limit(1).maybeSingle()
-        ]);
-        if(translation.error||image.error||offer.error||!translation.data||!image.data||!offer.data||!offer.data.affiliate_url)throw new Error("This product does not have a complete, verified offer for your selected country.");
+        const {data:catalogue,error:catalogueError}=await supabase.rpc("get_verified_country_catalogue",{p_country_code:countryCode});
+        if(catalogueError)throw catalogueError;
+        const productOffer=(catalogue||[]).find((item:any)=>item.product_id===productId);
+        if(!productOffer)throw new Error("This product is not currently verified for delivery to your selected country.");
+        const translation={data:{name:productOffer.name,description:productOffer.description}};
+        const image={data:{image_url:productOffer.image_url,alt_text:productOffer.alt_text}};
+        const offer={data:{affiliate_url:productOffer.affiliate_url,price:productOffer.price,currency_code:productOffer.currency_code}};
         const img=document.querySelector<HTMLImageElement>("#published-image");
         if(img){img.src=image.data.image_url;img.alt=image.data.alt_text||translation.data.name;}
         setText("#published-name",translation.data.name);
         setText("#published-description",translation.data.description||"");
         setText("#published-network","Marketplace");
-        setText("#published-country",country.name);
+        setText("#published-country",new Intl.DisplayNames(["en"],{type:"region"}).of(country.code)||country.name);
         if(offer.data.price!=null&&offer.data.currency_code){
           try{setText("#published-price",new Intl.NumberFormat(undefined,{style:"currency",currency:offer.data.currency_code}).format(Number(offer.data.price)));}
           catch{setText("#published-price",offer.data.currency_code+" "+offer.data.price);}
