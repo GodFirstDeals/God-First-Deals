@@ -38,6 +38,9 @@ import { supabase } from "../../lib/supabase";
   const panel = requireElement<HTMLElement>("#jumia-link-intake");
   const list = requireElement<HTMLDivElement>("#jumia-intake-list");
   const message = requireElement<HTMLParagraphElement>("#jumia-intake-message");
+  const candidateForm = requireElement<HTMLFormElement>("#jumia-candidate-form");
+  const candidateResult = requireElement<HTMLParagraphElement>("#jumia-candidate-result");
+  const candidateSubmit = candidateForm.querySelector<HTMLButtonElement>("button[type=submit]");
   let loading = false;
   let reloadRequested = false;
 
@@ -169,6 +172,7 @@ import { supabase } from "../../lib/supabase";
       const { data: productData, error: productError } = await supabase.from("products")
         .select("id,slug,sku,reference_url,status")
         .eq("status", "draft")
+        .eq("source_active", false)
         .order("created_at", { ascending: false });
       if (productError) throw new Error("Could not load draft products.");
       const products = (productData || []) as unknown as DraftProduct[];
@@ -216,6 +220,42 @@ import { supabase } from "../../lib/supabase";
       }
     }
   }
+
+  candidateForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!candidateSubmit || candidateSubmit.disabled) return;
+    candidateSubmit.disabled = true;
+    candidateResult.className = "intake-result";
+    candidateResult.textContent = "Checking the Jumia URL and creating a draft…";
+    try {
+      const formData = new FormData(candidateForm);
+      const name = String(formData.get("name") || "").trim();
+      const sku = String(formData.get("sku") || "").trim().toUpperCase();
+      const candidateUrl = String(formData.get("candidateUrl") || "").trim();
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session) {
+        throw new Error("Your administrator session has expired. Sign in again.");
+      }
+      const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin");
+      if (adminError || isAdmin !== true) throw new Error("Administrator access is required.");
+      const { data, error } = await supabase.rpc("create_jumia_manual_candidate", {
+        p_name: name,
+        p_sku: sku,
+        p_candidate_url: candidateUrl,
+      });
+      if (error) throw new Error(error.message || "The Jumia draft could not be created.");
+      candidateForm.reset();
+      candidateResult.className = "intake-result success";
+      candidateResult.textContent = "Draft created. Product ID: " + String(data?.product_id || "").slice(0, 8) +
+        ". Generate the matching affiliate link separately, then enter it below. The product is not published.";
+      await loadOffers();
+    } catch (error) {
+      candidateResult.className = "intake-result error";
+      candidateResult.textContent = error instanceof Error ? error.message : "Could not add the Jumia draft.";
+    } finally {
+      if (candidateSubmit) candidateSubmit.disabled = false;
+    }
+  });
 
   async function submitIntake(
     event: SubmitEvent,
