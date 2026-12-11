@@ -6,11 +6,18 @@ Cloudflare Pages serves the handler at
 
 ## Runtime configuration
 
-Set these variables in the Cloudflare Pages project's **Production** and
-**Preview** environment settings before using the endpoint:
+Set these same two variables in the Cloudflare Pages project's **Production**
+and **Preview** environment settings. They are used by both the Pages Function
+and the Astro build that creates the administrator sign-in bundle:
 
 - `SUPABASE_URL`: the project's HTTPS Supabase URL.
-- `SUPABASE_PUBLISHABLE_KEY`: the project's publishable/anon key.
+- `SUPABASE_PUBLISHABLE_KEY`: the project's publishable key (legacy anon key
+  is also supported by Supabase).
+
+Do not create separate `PUBLIC_SUPABASE_URL` or
+`PUBLIC_SUPABASE_PUBLISHABLE_KEY` variables. The Astro configuration injects
+only these two explicitly allowlisted values into the browser bundle. No other
+`SUPABASE_*` variables, especially service-role or secret keys, are exposed.
 
 The endpoint never accepts a service-role key. It validates the caller's
 Supabase access token with Auth, then calls the existing `is_admin` RPC using

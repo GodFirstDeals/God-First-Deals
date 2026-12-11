@@ -43,7 +43,11 @@ jobs:
       - name: Check Astro project
         run: npm run check
 
-      - name: Build website
+      - name: Build website with isolated Supabase test configuration
+        env:
+          SUPABASE_URL: https://test-project.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: test-publishable-key
+          SUPABASE_SERVICE_ROLE_KEY: DO_NOT_EXPOSE_SUPABASE_SERVICE_ROLE_SENTINEL
         run: npm run build
 
       - name: Run product tests
