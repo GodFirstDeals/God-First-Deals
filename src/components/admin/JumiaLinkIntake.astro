@@ -3,13 +3,29 @@
 <section id="jumia-link-intake" class="panel intake-panel" aria-labelledby="jumia-intake-title" hidden>
   <div class="intake-heading">
     <div>
-      <span class="eyebrow">JUMIA · JFORCE</span>
-      <h2 id="jumia-intake-title">Manual affiliate-link intake</h2>
-      <p>Paste the original Jumia product URL and the matching link generated in JForce. A different product destination is rejected. A match does not verify commission tracking or approve publication.</p>
+      <span class="eyebrow">JUMIA · MANUAL WORKFLOW</span>
+      <h2 id="jumia-intake-title">Submit a Jumia product</h2>
+      <p>Enter a product you have found manually on Jumia. God First Deals creates a draft and checks the product URL/SKU. You generate the JForce link separately and submit it for an exact product match. Nothing is published automatically.</p>
     </div>
     <span class="intake-status">ADMIN ONLY</span>
   </div>
   <p id="jumia-intake-message" class="intake-message" role="status" aria-live="polite">Checking administrator access…</p>
+  <form id="jumia-candidate-form" class="intake-form candidate-form">
+    <div class="intake-field">
+      <label for="jumia-candidate-name">Product name</label>
+      <input id="jumia-candidate-name" name="name" type="text" minlength="3" maxlength="200" required placeholder="Product name as shown on Jumia">
+    </div>
+    <div class="intake-field">
+      <label for="jumia-candidate-sku">Jumia SKU</label>
+      <input id="jumia-candidate-sku" name="sku" type="text" minlength="5" maxlength="64" required placeholder="e.g. GE779EA800HI3NAFAMZ">
+    </div>
+    <div class="intake-field">
+      <label for="jumia-candidate-url">Original Jumia product URL</label>
+      <input id="jumia-candidate-url" name="candidateUrl" type="url" maxlength="2048" required placeholder="https://www.jumia.com.ng/...">
+    </div>
+    <button class="intake-submit" type="submit">Add product to draft queue</button>
+  </form>
+  <p id="jumia-candidate-result" class="intake-result" role="status" aria-live="polite"></p>
   <div id="jumia-intake-list" class="intake-list"></div>
 </section>
 
@@ -25,18 +41,19 @@
 .intake-card h3{font:400 19px Georgia,serif;color:#1b3b30;margin:0 0 5px}
 .intake-meta{font-size:10px;color:#8a958c;line-height:1.6;overflow-wrap:anywhere;margin-bottom:12px}
 .intake-form{display:grid;grid-template-columns:1fr 1.5fr 1.5fr auto;align-items:end;gap:10px}
+.candidate-form{grid-template-columns:1fr 1fr 2fr auto;padding:16px;background:#f7f8f4;border:1px solid #e7ebe4;margin:12px 0 18px}
 .intake-field{display:grid;gap:6px;min-width:0}
 .intake-field label{font-size:10px;font-weight:750;color:#43584b}
 .intake-field input{height:42px;min-width:0;width:100%;border:1px solid #dfe5dc;background:#fff;padding:0 10px;border-radius:3px;color:#203a30;font-size:11px}
 .intake-field input:focus{outline:2px solid #b28a3e;outline-offset:2px}
 .intake-submit{min-height:42px;padding:0 13px;background:#173d33;border:0;border-radius:3px;color:#fff;font-size:10px;font-weight:750;cursor:pointer}
 .intake-submit:disabled{opacity:.6;cursor:wait}
-.intake-result{font-size:11px;line-height:1.6;margin:10px 0 0;color:#68776d}
+.intake-result{font-size:11px;line-height:1.6;margin:10px 0;color:#68776d}
 .intake-result.success{color:#356346}
 .intake-result.error{color:#a14f3d}
 .intake-empty{padding:20px;background:#f6f7f2;color:#78847b;font-size:12px}
-@media(max-width:900px){.intake-form{grid-template-columns:1fr 1fr}.intake-submit{grid-column:1/-1}}
-@media(max-width:560px){.intake-heading{display:block}.intake-status{display:inline-block;margin-top:12px}.intake-form{grid-template-columns:1fr}.intake-submit{grid-column:auto}}
+@media(max-width:900px){.intake-form,.candidate-form{grid-template-columns:1fr 1fr}.intake-submit{grid-column:1/-1}}
+@media(max-width:560px){.intake-heading{display:block}.intake-status{display:inline-block;margin-top:12px}.intake-form,.candidate-form{grid-template-columns:1fr}.intake-submit{grid-column:auto}}
 </style>
 
 <script>
