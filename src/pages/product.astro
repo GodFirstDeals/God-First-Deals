@@ -59,7 +59,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         document.title=translation.data.name+" | God First Deals";
       }catch(error){if(state)state.textContent=error instanceof Error?error.message:"Product details could not be loaded.";}
     }
-    const getSelectedCountryCode = () => { try { return localStorage.getItem("gfd-shopping-country") || ""; } catch { return ""; } };
+    const getSelectedCountryCode = () => { try { return sessionStorage.getItem("gfd-shopping-country") || ""; } catch { return ""; } };
     let currentCountryCode = getSelectedCountryCode();
     if (currentCountryCode) void loadProduct(currentCountryCode);
     else if (state) state.textContent = "Choose your country to check whether this product is available to you.";
