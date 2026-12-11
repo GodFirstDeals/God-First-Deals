@@ -1,7 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import ProductCard from '../../components/ProductCard.astro';
-import { activeProducts, categories, slugify } from '../../data/products';
+import { categories, slugify } from '../../data/products';
 
 export function getStaticPaths() {
   return categories.map((category) => ({
@@ -11,20 +10,13 @@ export function getStaticPaths() {
 }
 
 const { category } = Astro.props;
-const items = activeProducts.filter((product) => product.category === category);
 ---
-<BaseLayout title={`${category} Deals | God First Deals`} description={`Browse curated ${category.toLowerCase()} finds from God First Deals.`}>
+<BaseLayout title={`${category} Deals | God First Deals`} description={`Browse approved ${category.toLowerCase()} finds from God First Deals.`}>
   <main id="main" class="shell listing-page">
     <div class="breadcrumbs"><a href="/">Home</a><span> / </span><a href="/categories/">Categories</a><span> / {category}</span></div>
     <span class="eyebrow">A PLACE TO START</span>
     <h1>{category} deals</h1>
-    <p class="page-intro">Browse our curated finds in {category.toLowerCase()}.</p>
-    {items.length > 0 ? (
-      <div class="product-grid">
-        {items.map((product) => <ProductCard product={product} />)}
-      </div>
-    ) : (
-      <p class="empty-state">There are no active products in this category yet. Please check back soon.</p>
-    )}
+    <p class="page-intro">Browse products that have passed our evidence checks and been approved for publication.</p>
+    <p class="empty-state">Approved products will appear here as they become available in this category. <a href="/">Explore the latest approved finds</a>.</p>
   </main>
 </BaseLayout>

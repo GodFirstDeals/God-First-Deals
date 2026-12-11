@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { categories, slugify, activeProducts } from '../../data/products';
+import { categories, slugify } from '../../data/products';
 
 const icons = ['⚡', '⌁', '♫', '✧', '⌂', '◒', '☼', '➤', '✿', '⌖', '◇'];
 ---
@@ -16,14 +16,12 @@ const icons = ['⚡', '⌁', '♫', '✧', '⌂', '◒', '☼', '➤', '✿', '�
 
     <div class="all-category-grid">
       {categories.map((category, index) => {
-        const count = activeProducts.filter((product) => product.category === category).length;
-
         return (
           <a class="all-category-card" href={`/categories/${slugify(category)}/`}>
             <span class="category-icon">{icons[index]}</span>
             <span class="all-category-name">{category}</span>
             <span class="category-count">
-              {count ? `${count} ${count === 1 ? 'find' : 'finds'}` : 'Explore soon'}
+              Approved finds
             </span>
             <span class="chip-arrow">↗</span>
           </a>
