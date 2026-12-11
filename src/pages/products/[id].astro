@@ -1,146 +1,22 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { activeProducts, slugify, type Product } from '../../data/products';
-import ProductCard from '../../components/ProductCard.astro';
-
-interface Props {
-  product: Product;
-}
+import { activeProducts } from '../../data/products';
 
 export function getStaticPaths() {
   return activeProducts.map((product) => ({
     params: { id: product.id },
-    props: { product },
+    props: { id: product.id },
   }));
 }
 
-const { product } = Astro.props as Props;
-const related = activeProducts.filter(
-  (item) => item.category === product.category && item.id !== product.id
-);
+const { id } = Astro.props as { id: string };
 ---
-
-<BaseLayout
-  title={`${product.name} | God First Deals`}
-  description={product.description}
-  image={product.images[0]}
->
-  <main id="main" class="shell detail-page">
-    <div class="breadcrumbs">
-      <a href="/">Home</a>
-      <span> / </span>
-      <a href="/categories/">Categories</a>
-      <span> / </span>
-      <a href={`/categories/${slugify(product.category)}/`}>
-        {product.category}
-      </a>
-      <span> / {product.name}</span>
-    </div>
-
-    <div class="detail-layout">
-      <div class="gallery">
-        <div class="main-image">
-          <img
-            id="main-product-image"
-            src={product.images[0]}
-            alt={product.name}
-            fetchpriority="high"
-          />
-          <span class="network-badge">{product.network}</span>
-        </div>
-
-        {product.images.length > 1 && (
-          <div class="thumbnail-row">
-            {product.images.map((image, index) => (
-              <button
-                type="button"
-                class:list={['thumbnail', { selected: index === 0 }]}
-                data-image={image}
-                aria-label={`View product image ${index + 1}`}
-              >
-                <img src={image} alt="" loading="lazy" />
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div class="detail-copy">
-        <span class="eyebrow">CURATED MARKETPLACE FIND</span>
-        <h1>{product.name}</h1>
-        <p class="detail-description">{product.description}</p>
-
-        <div class="retailer-line">
-          <span class="retailer-dot"></span>
-          Found on <b>{product.network}</b>
-        </div>
-
-        {product.features.length > 0 && (
-          <div class="feature-list">
-            <h2>What it’s advertised to offer</h2>
-            <ul>
-              {product.features.map((feature) => (
-                <li><span>✓</span>{feature}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <a
-          class="button button-dark buy-button"
-          href={product.affiliateUrl}
-          target="_blank"
-          rel="sponsored nofollow noopener noreferrer"
-        >
-          View at {product.network} <span>↗</span>
-        </a>
-
-        <p class="affiliate-hint">
-          You’ll continue to the retailer’s site. We may earn a commission
-          from qualifying purchases.
-        </p>
-
-        <p class="product-caveat">
-          Product details are provided for discovery. Please check the
-          retailer’s current listing for availability and complete information.
-        </p>
-      </div>
-    </div>
-
-    {related.length > 0 && (
-      <section class="related-section">
-        <div class="section-heading">
-          <div>
-            <span class="eyebrow">MORE TO EXPLORE</span>
-            <h2>Similar finds</h2>
-          </div>
-        </div>
-        <div class="product-grid">
-          {related.map((item) => <ProductCard product={item} />)}
-        </div>
-      </section>
-    )}
+<BaseLayout title="Product | God First Deals" description="View an approved product from God First Deals.">
+  <main id="main" class="shell listing-page">
+    <p class="page-intro">Opening the current approved product listing…</p>
+    <a href={`/product/?id=${encodeURIComponent(id)}`}>Continue to product details</a>
   </main>
-
-  <script>
-    const mainImage = document.querySelector<HTMLImageElement>(
-      '#main-product-image'
-    );
-    const thumbs = [
-      ...document.querySelectorAll<HTMLButtonElement>('[data-image]')
-    ];
-
-    thumbs.forEach((thumb) => {
-      thumb.addEventListener('click', () => {
-        const image = thumb.dataset.image;
-        if (mainImage && image) {
-          mainImage.src = image;
-        }
-
-        thumbs.forEach((item) => {
-          item.classList.toggle('selected', item === thumb);
-        });
-      });
-    });
+  <script define:vars={{ productId: id }}>
+    window.location.replace('/product/?id=' + encodeURIComponent(productId));
   </script>
 </BaseLayout>
