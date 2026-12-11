@@ -104,7 +104,7 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
 </script>
 
 <script>
-  import { supabase } from "../../lib/supabase";
+  import { supabase, supabaseConfigurationError } from "../../lib/supabase";
   import { validateDraftProductsForCountry } from "../../lib/autobot/supabase-service.js";
 
   function requireElement(selector) {
@@ -238,6 +238,10 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
 
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (supabaseConfigurationError) {
+      message(loginMessage, supabaseConfigurationError, true);
+      return;
+    }
     const submit = loginForm.querySelector("button");
     if (!submit) throw new Error("The sign-in button is unavailable.");
     const formData = Reflect.construct(FormData, [loginForm]);
@@ -288,9 +292,13 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
     showLogin();
   });
 
+  // Mark the form safe only after the module and its handlers are ready.
   document.documentElement.dataset.adminScriptReady = "true";
 
-  try {
+  if (supabaseConfigurationError) {
+    showLogin();
+    message(loginMessage, supabaseConfigurationError, true);
+  } else try {
     if (await verifyAdministrator()) {
       await loadCountries();
       showDashboard();
