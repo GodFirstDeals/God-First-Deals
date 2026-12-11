@@ -41,11 +41,17 @@ it does not rely on a separately configured SITE_ORIGIN string:
 ## Redirect restrictions
 
 - HTTPS only; exact initial hosts: `jmia.io` and `jforce.jumia.com.ng`.
+- Redirects may remain on the exact `jmia.io` host or move within the
+  `jumia.com.ng` domain (the apex and its subdomains). This covers Jumia's
+  canonical www/non-www and mobile-host redirects without trusting lookalike
+  domains such as `jumia.com.ng.attacker.example`.
 - Every redirect is requested manually; automatic redirect following is off.
-- Each redirect must remain on the exact allowlist; final response must be
-  HTTP 200 from `www.jumia.com.ng`.
+- The final response must still be HTTP 200 from the exact host
+  `www.jumia.com.ng`. Other Jumia subdomains are intermediate hops only.
 - Maximum five redirects; each network operation has a seven-second timeout.
-- No caller-supplied destination host is fetched.
+- No caller-supplied destination host is fetched. When a redirect is rejected,
+  the error reports only the hostname and confirms that no request was sent
+  to it; query strings and paths are not exposed.
 - The handler does not download or parse product-page HTML.
 - Candidate and resolved URL must contain the same recognized Jumia product ID.
 
