@@ -1,9 +1,6 @@
 const ALLOWED_START_HOSTS = new Set(["jmia.io", "jforce.jumia.com.ng"]);
-const ALLOWED_REDIRECT_HOSTS = new Set([
-  "jmia.io",
-  "jforce.jumia.com.ng",
-  "www.jumia.com.ng",
-]);
+const EXACT_ALLOWED_REDIRECT_HOSTS = new Set(["jmia.io"]);
+const JUMIA_NG_ROOT = "jumia.com.ng";
 const JUMIA_HOST = "www.jumia.com.ng";
 const MAX_REDIRECTS = 5;
 const REQUEST_TIMEOUT_MS = 7000;
@@ -21,6 +18,13 @@ function json(status, payload) {
   });
 }
 
+function isAllowedRedirectHost(hostname) {
+  const host = hostname.toLowerCase();
+  return EXACT_ALLOWED_REDIRECT_HOSTS.has(host) ||
+    host === JUMIA_NG_ROOT ||
+    host.endsWith("." + JUMIA_NG_ROOT);
+}
+
 function safeHttpsUrl(value, hosts) {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
@@ -28,6 +32,23 @@ function safeHttpsUrl(value, hosts) {
     if (
       url.protocol !== "https:" ||
       !hosts.has(url.hostname.toLowerCase()) ||
+      url.username ||
+      url.password ||
+      url.port
+    ) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function safeRedirectUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      !isAllowedRedirectHost(url.hostname) ||
       url.username ||
       url.password ||
       url.port
@@ -114,8 +135,11 @@ async function resolveJumiaDestination(affiliateUrl) {
   }
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    if (!ALLOWED_REDIRECT_HOSTS.has(current.hostname.toLowerCase())) {
-      return { ok: false, reason: "The link redirected to an unapproved host." };
+    if (!isAllowedRedirectHost(current.hostname)) {
+      return {
+        ok: false,
+        reason: `The link redirected to an unapproved host (${current.hostname.toLowerCase()}). No request was sent to that host.`,
+      };
     }
 
     let response;
@@ -145,7 +169,13 @@ async function resolveJumiaDestination(affiliateUrl) {
       } catch {
         return { ok: false, reason: "The affiliate link returned an invalid redirect." };
       }
-      const safeNext = safeHttpsUrl(next.toString(), ALLOWED_REDIRECT_HOSTS);
+      const safeNext = safeRedirectUrl(next.toString());
+      if (!safeNext) {
+        return {
+          ok: false,
+          reason: `The link redirected to an unapproved host (${next.hostname.toLowerCase()}). No request was sent to that host.`,
+        };
+      }
       if (!safeNext) {
         return { ok: false, reason: "The affiliate link redirected outside the approved HTTPS hosts." };
       }
