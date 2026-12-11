@@ -17,6 +17,7 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
   </main>
   <script>
     import { supabase } from '../lib/supabase';
+    import { SUPPORTED_LANGUAGES } from '../lib/i18n';
     const grid = document.querySelector<HTMLElement>('#product-grid');
     const status = document.querySelector<HTMLElement>('#catalogue-status');
     const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
@@ -68,12 +69,12 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
       }
       return article;
     }
-    async function loadPublishedCatalogue(countryCode: string) {
+    async function loadPublishedCatalogue(countryCode: string, locale: string) {
       if (!grid) return;
       try {
         const { data: country, error: countryError } = await supabase.from('countries').select('id,name,code').eq('code',countryCode).eq('is_active',true).maybeSingle();
         if (countryError || !country) throw new Error('Your selected country is not configured yet.');
-        const { data: eligible, error: catalogueError } = await supabase.rpc('get_verified_country_catalogue',{p_country_code:countryCode});
+        const { data: eligible, error: catalogueError } = await supabase.rpc('get_verified_country_catalogue',{p_country_code:countryCode,p_locale:locale});
         if (catalogueError) throw catalogueError;
         const rows: HTMLElement[] = (eligible || []).map((item:any) => makeCard(
           {id:item.product_id,slug:item.slug,is_trending:item.is_trending},
@@ -83,7 +84,7 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
         ));
         grid.replaceChildren(...rows); cards=[...grid.querySelectorAll<HTMLElement>('[data-product-card]')];
         if(status) status.hidden=true;
-        if(!rows.length && status) { status.hidden=false; status.textContent='No products currently meet the verified delivery and quality requirements for ' + (new Intl.DisplayNames(['en'],{type:'region'}).of(country.code) || country.name) + '.'; }
+        if(!rows.length && status) { status.hidden=false; status.textContent='No products currently meet the verified delivery, quality and language requirements for ' + (new Intl.DisplayNames([locale],{type:'region'}).of(country.code) || country.name) + ' in the selected language.'; }
         apply();
       } catch (error) {
         if(status) { status.hidden=false; status.textContent='Approved products could not be loaded right now. Please refresh later.'; }
@@ -99,8 +100,10 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
     const getSelectedCountryCode = () => {
       try { return sessionStorage.getItem('gfd-shopping-country') || ''; } catch { return ''; }
     };
+    const getSelectedLanguage = () => { try { const saved = sessionStorage.getItem('gfd-shopping-language') || navigator.language?.split('-')[0] || 'en'; return SUPPORTED_LANGUAGES.some(item => item.code === saved) ? saved : 'en'; } catch { return 'en'; } };
+    let currentLanguage = getSelectedLanguage();
     let currentCountryCode = getSelectedCountryCode();
-    if (currentCountryCode) void loadPublishedCatalogue(currentCountryCode);
+    if (currentCountryCode) void loadPublishedCatalogue(currentCountryCode,currentLanguage);
     else if (status) status.textContent = 'Choose your country to see products verified for delivery to your market.';
     window.addEventListener('gfd-country-change', (event) => {
       const country = (event as CustomEvent<{code:string}>).detail;
@@ -109,7 +112,18 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
       if (status) { status.hidden = false; status.textContent = 'Checking verified offers for ' + country.code + '…'; }
       if (grid) grid.replaceChildren();
       cards = [];
-      void loadPublishedCatalogue(currentCountryCode);
+      void loadPublishedCatalogue(currentCountryCode,currentLanguage);
+    });
+    window.addEventListener('gfd-language-change',(event) => {
+      const language = (event as CustomEvent<{code:string}>).detail;
+      if (!language?.code || language.code === currentLanguage) return;
+      currentLanguage = language.code;
+      if (currentCountryCode) {
+        if (status) { status.hidden = false; status.textContent = 'Loading verified product translations…'; }
+        if (grid) grid.replaceChildren();
+        cards = [];
+        void loadPublishedCatalogue(currentCountryCode,currentLanguage);
+      }
     });
   </script>
 </BaseLayout>

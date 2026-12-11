@@ -23,19 +23,20 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   </main>
   <script>
     import { supabase } from "../lib/supabase";
+    import { SUPPORTED_LANGUAGES } from "../lib/i18n";
     const state=document.querySelector<HTMLElement>("#product-state");
     const section=document.querySelector<HTMLElement>("#published-product");
     const params=new URLSearchParams(location.search);
     const productId=params.get("id");
     const setText=(selector:string,value:string)=>{const el=document.querySelector<HTMLElement>(selector);if(el)el.textContent=value;};
-    async function loadProduct(countryCode: string){
+    async function loadProduct(countryCode: string, locale: string){
       if(!productId){if(state)state.textContent="This product link is incomplete.";return;}
       try{
         const {data:product,error}=await supabase.from("products").select("id,status").eq("id",productId).eq("status","published").maybeSingle();
         if(error||!product)throw new Error("This product is not currently published.");
         const {data:country,error:countryError}=await supabase.from("countries").select("id,name,code").eq("code",countryCode).eq("is_active",true).maybeSingle();
         if(countryError||!country)throw new Error("Your selected country is not configured.");
-        const {data:catalogue,error:catalogueError}=await supabase.rpc("get_verified_country_catalogue",{p_country_code:countryCode});
+        const {data:catalogue,error:catalogueError}=await supabase.rpc("get_verified_country_catalogue",{p_country_code:countryCode,p_locale:locale});
         if(catalogueError)throw catalogueError;
         const productOffer=(catalogue||[]).find((item:any)=>item.product_id===productId);
         if(!productOffer)throw new Error("This product is not currently verified for delivery to your selected country.");
@@ -47,7 +48,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         setText("#published-name",translation.data.name);
         setText("#published-description",translation.data.description||"");
         setText("#published-network","Marketplace");
-        setText("#published-country",new Intl.DisplayNames(["en"],{type:"region"}).of(country.code)||country.name);
+        setText("#published-country",new Intl.DisplayNames([locale],{type:"region"}).of(country.code)||country.name);
         if(offer.data.price!=null&&offer.data.currency_code){
           try{setText("#published-price",new Intl.NumberFormat(undefined,{style:"currency",currency:offer.data.currency_code}).format(Number(offer.data.price)));}
           catch{setText("#published-price",offer.data.currency_code+" "+offer.data.price);}
@@ -60,8 +61,10 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       }catch(error){if(state)state.textContent=error instanceof Error?error.message:"Product details could not be loaded.";}
     }
     const getSelectedCountryCode = () => { try { return sessionStorage.getItem("gfd-shopping-country") || ""; } catch { return ""; } };
+    const getSelectedLanguage = () => { try { const saved = sessionStorage.getItem("gfd-shopping-language") || navigator.language?.split("-")[0] || "en"; return SUPPORTED_LANGUAGES.some(item => item.code === saved) ? saved : "en"; } catch { return "en"; } };
+    let currentLanguage = getSelectedLanguage();
     let currentCountryCode = getSelectedCountryCode();
-    if (currentCountryCode) void loadProduct(currentCountryCode);
+    if (currentCountryCode) void loadProduct(currentCountryCode,currentLanguage);
     else if (state) state.textContent = "Choose your country to check whether this product is available to you.";
     window.addEventListener("gfd-country-change", (event) => {
       const country = (event as CustomEvent<{code:string}>).detail;
@@ -69,7 +72,15 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       currentCountryCode = country.code;
       if (section) section.hidden = true;
       if (state) { state.hidden = false; state.textContent = "Checking this product for " + country.code + "…"; }
-      void loadProduct(currentCountryCode);
+      void loadProduct(currentCountryCode,currentLanguage);
+    });
+    window.addEventListener("gfd-language-change",(event) => {
+      const language = (event as CustomEvent<{code:string}>).detail;
+      if (!language?.code || language.code === currentLanguage) return;
+      currentLanguage = language.code;
+      if (section) section.hidden = true;
+      if (state) { state.hidden = false; state.textContent = "Loading verified product translation…"; }
+      if (currentCountryCode) void loadProduct(currentCountryCode,currentLanguage);
     });
   </script>
 </BaseLayout>

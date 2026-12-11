@@ -42,8 +42,14 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
 .country-option:hover,.country-option[aria-selected=true]{border-color:#b58a3b;background:#f7f5ed}
 .country-option small{color:#9a762f;font-size:9px}
 .country-close{margin-top:14px;border:0;background:#173d33;color:white;padding:11px 15px;cursor:pointer}
+.language-trigger{margin-left:6px}
+.language-options{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.language-option{display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px solid #e6e9e1;background:#fff;padding:10px;text-align:left;color:#243d32;cursor:pointer;font-size:12px}
+.language-option:hover,.language-option[aria-selected=true]{border-color:#b58a3b;background:#f7f5ed}
+.language-option small{color:#9a762f;font-size:9px}
+.language-trigger[aria-label]{white-space:nowrap}
 .country-dialog-open{overflow:hidden}
-@media(max-width:560px){.country-panel{padding:22px 16px}.country-options{grid-template-columns:1fr}.country-trigger{padding:8px;font-size:11px}}
+@media(max-width:560px){.country-panel{padding:22px 16px}.country-options,.language-options{grid-template-columns:1fr}.country-trigger{padding:8px;font-size:11px}.language-trigger{margin-left:0}}
 </style>
   </head>
   <body>
@@ -57,6 +63,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
           <a href="/">Home</a><a href="/categories/">Categories</a><a href="/about/">About</a><a href="/contact/">Contact</a>
         </nav>
         <button class="header-cta country-trigger" id="country-trigger" type="button" aria-haspopup="dialog" aria-controls="country-dialog"><span aria-hidden="true">◎</span> <span id="country-current">Choose country</span> <span aria-hidden="true">⌄</span></button>
+        <button class="header-cta country-trigger language-trigger" id="language-trigger" type="button" aria-haspopup="dialog" aria-controls="language-dialog"><span aria-hidden="true">文</span> <span id="language-current">English</span> <span aria-hidden="true">⌄</span></button>
       </div>
     </header>
     <section class="country-overlay" id="country-dialog" role="dialog" aria-modal="true" aria-labelledby="country-title" hidden>
@@ -71,6 +78,18 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
         <button type="button" class="country-close" id="country-close" hidden>Continue with selected country</button>
       </div>
     </section>
+    <section class="country-overlay" id="language-dialog" role="dialog" aria-modal="true" aria-labelledby="language-title" hidden>
+      <div class="country-panel">
+        <span class="eyebrow">LANGUAGE</span>
+        <h2 id="language-title">Choose your preferred language</h2>
+        <p>Select the language for the website and product information. Product listings appear only when a verified translation is available.</p>
+        <label class="visually-hidden" for="language-search">Search languages</label>
+        <input id="language-search" class="country-search" type="search" placeholder="Search languages…" autocomplete="off" />
+        <p id="language-load-state" class="country-load-state" role="status">Your language selection is saved for this browsing session.</p>
+        <div id="language-options" class="language-options" role="listbox" aria-label="Languages"></div>
+        <button type="button" class="country-close" id="language-close" hidden>Continue with selected language</button>
+      </div>
+    </section>
     <slot />
     <footer class="site-footer">
       <div class="footer-main">
@@ -82,6 +101,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
     </footer>
     <script>
       import { supabase } from '../lib/supabase';
+      import { SUPPORTED_LANGUAGES, translateUI, languageLabel } from '../lib/i18n';
       const toggle = document.querySelector<HTMLButtonElement>('.menu-toggle');
       const nav = document.querySelector<HTMLElement>('.main-nav');
       const dialog = document.querySelector<HTMLElement>('#country-dialog');
@@ -91,6 +111,73 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
       const options = document.querySelector<HTMLElement>('#country-options');
       const loadState = document.querySelector<HTMLElement>('#country-load-state');
       const closeButton = document.querySelector<HTMLButtonElement>('#country-close');
+      const languageDialog = document.querySelector<HTMLElement>('#language-dialog');
+      const languageTrigger = document.querySelector<HTMLButtonElement>('#language-trigger');
+      const languageCurrent = document.querySelector<HTMLElement>('#language-current');
+      const languageSearch = document.querySelector<HTMLInputElement>('#language-search');
+      const languageOptions = document.querySelector<HTMLElement>('#language-options');
+      const languageLoadState = document.querySelector<HTMLElement>('#language-load-state');
+      const languageClose = document.querySelector<HTMLButtonElement>('#language-close');
+      const originalTextNodes = new WeakMap<Text,string>();
+      let selectedLanguage = 'en';
+      const showLanguageDialog = (show:boolean) => {
+        if (!languageDialog) return;
+        languageDialog.hidden = !show;
+        document.body.classList.toggle('country-dialog-open', show);
+        if (show) languageSearch?.focus();
+      };
+      const applyLanguage = (locale:string) => {
+        const language = SUPPORTED_LANGUAGES.find(item => item.code === locale) || SUPPORTED_LANGUAGES[0];
+        selectedLanguage = language.code;
+        document.documentElement.lang = language.code;
+        document.documentElement.dir = language.dir || 'ltr';
+        if (languageCurrent) languageCurrent.textContent = language.native;
+        const walker = document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+        let node:Node|null;
+        while ((node = walker.nextNode())) {
+          const textNode = node as Text;
+          const parent = textNode.parentElement;
+          if (!parent || ['SCRIPT','STYLE'].includes(parent.tagName)) continue;
+          if (!originalTextNodes.has(textNode)) originalTextNodes.set(textNode,textNode.textContent || '');
+          const original = originalTextNodes.get(textNode) || '';
+          const leading = original.match(/^\s*/)?.[0] || '';
+          const trailing = original.match(/\s*$/)?.[0] || '';
+          const phrase = original.trim();
+          const translated = translateUI(phrase,language.code);
+          textNode.textContent = leading + translated + trailing;
+        }
+        document.querySelectorAll<HTMLInputElement>('#country-search').forEach(el => el.placeholder = translateUI('Search countries…',language.code));
+        if (languageSearch) languageSearch.placeholder = translateUI('Search languages…',language.code);
+
+        renderCountries();
+        window.dispatchEvent(new CustomEvent('gfd-language-applied',{detail:{code:language.code}}));
+      };
+      const renderLanguages = () => {
+        if (!languageOptions) return;
+        const query = languageSearch?.value.trim().toLocaleLowerCase() || '';
+        const matches = SUPPORTED_LANGUAGES.filter(item => item.label.toLowerCase().includes(query) || item.native.toLowerCase().includes(query) || item.code === query);
+        languageOptions.replaceChildren();
+        matches.forEach(item => {
+          const button = document.createElement('button');
+          button.type = 'button'; button.className = 'language-option'; button.setAttribute('role','option');
+          button.setAttribute('aria-selected',String(selectedLanguage === item.code));
+          const name = document.createElement('span'); name.textContent = item.native;
+          const code = document.createElement('small'); code.textContent = item.code.toUpperCase();
+          button.append(name,code);
+          button.addEventListener('click',() => {
+            selectedLanguage = item.code;
+            try { sessionStorage.setItem('gfd-shopping-language',item.code); } catch {}
+            applyLanguage(item.code);
+            renderLanguages();
+            if(languageLoadState) languageLoadState.textContent = translateUI('Your language selection is saved for this browsing session.',item.code);
+            window.dispatchEvent(new CustomEvent('gfd-language-change',{detail:{code:item.code}}));
+            showLanguageDialog(false);
+          });
+          languageOptions.append(button);
+        });
+        if(languageLoadState) languageLoadState.textContent = matches.length ? translateUI('Your language selection is saved for this browsing session.',selectedLanguage) : translateUI('No matching language found.',selectedLanguage);
+      };
+
       let countryRows: Array<{id:string;code:string;name:string;currency_code:string}> = [];
       let selectedCountry: {id:string;code:string;name:string;currency_code:string}|null = null;
       const showDialog = (show:boolean) => {
@@ -100,7 +187,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
         if (show) search?.focus();
       };
       const countryLabel = (country:{code:string;name:string}) => {
-        try { return new Intl.DisplayNames(['en'],{type:'region'}).of(country.code) || country.name; }
+        try { return new Intl.DisplayNames([selectedLanguage],{type:'region'}).of(country.code) || country.name; }
         catch { return country.name; }
       };
       const renderCountries = () => {
@@ -149,6 +236,14 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
         }
       };
       trigger?.addEventListener('click',() => showDialog(true));
+      languageTrigger?.addEventListener('click',() => showLanguageDialog(true));
+      languageClose?.addEventListener('click',() => showLanguageDialog(false));
+      languageSearch?.addEventListener('input',renderLanguages);
+      let browserLanguage = navigator.language?.split('-')[0] || 'en';
+      try { browserLanguage = sessionStorage.getItem('gfd-shopping-language') || browserLanguage; } catch {}
+      if (!SUPPORTED_LANGUAGES.some(item => item.code === browserLanguage)) browserLanguage = 'en';
+      applyLanguage(browserLanguage);
+      renderLanguages();
       closeButton?.addEventListener('click',() => { if(selectedCountry) showDialog(false); });
       search?.addEventListener('input',renderCountries);
       toggle?.addEventListener('click', () => {
