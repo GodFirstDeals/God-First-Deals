@@ -1,6 +1,7 @@
 const ALLOWED_START_HOSTS = new Set(["jmia.io", "jforce.jumia.com.ng"]);
 const EXACT_ALLOWED_REDIRECT_HOSTS = new Set(["jmia.io"]);
 const JUMIA_NG_ROOT = "jumia.com.ng";
+const ADJUST_REDIRECT_ROOT = "adj.st";
 const JUMIA_HOST = "www.jumia.com.ng";
 const MAX_REDIRECTS = 5;
 const REQUEST_TIMEOUT_MS = 7000;
@@ -22,7 +23,9 @@ function isAllowedRedirectHost(hostname) {
   const host = hostname.toLowerCase();
   return EXACT_ALLOWED_REDIRECT_HOSTS.has(host) ||
     host === JUMIA_NG_ROOT ||
-    host.endsWith("." + JUMIA_NG_ROOT);
+    host.endsWith("." + JUMIA_NG_ROOT) ||
+    host === ADJUST_REDIRECT_ROOT ||
+    host.endsWith("." + ADJUST_REDIRECT_ROOT);
 }
 
 function safeHttpsUrl(value, hosts) {
@@ -32,6 +35,24 @@ function safeHttpsUrl(value, hosts) {
     if (
       url.protocol !== "https:" ||
       !hosts.has(url.hostname.toLowerCase()) ||
+      url.username ||
+      url.password ||
+      url.port
+    ) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function safeJumiaCandidateUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      !(url.hostname.toLowerCase() === JUMIA_NG_ROOT ||
+        url.hostname.toLowerCase().endsWith("." + JUMIA_NG_ROOT)) ||
       url.username ||
       url.password ||
       url.port
@@ -176,9 +197,6 @@ async function resolveJumiaDestination(affiliateUrl) {
           reason: `The link redirected to an unapproved host (${next.hostname.toLowerCase()}). No request was sent to that host.`,
         };
       }
-      if (!safeNext) {
-        return { ok: false, reason: "The affiliate link redirected outside the approved HTTPS hosts." };
-      }
       current = safeNext;
       continue;
     }
@@ -232,9 +250,15 @@ export async function onRequestPost({ request, env }) {
       return json(400, { error: "Invalid JSON request." });
     }
 
-    const candidate = safeHttpsUrl(body?.candidateUrl, new Set([JUMIA_HOST]));
+    const candidate = safeJumiaCandidateUrl(body?.candidateUrl);
     if (!candidate || candidate.pathname === "/") {
-      return json(400, { error: "Candidate must be a Jumia Nigeria product URL." });
+      let candidateHost = "invalid URL";
+      try {
+        candidateHost = new URL(String(body?.candidateUrl || "")).hostname.toLowerCase() || candidateHost;
+      } catch { /* Keep the safe generic label for malformed input. */ }
+      return json(400, {
+        error: `Candidate must be an HTTPS Jumia Nigeria product URL on jumia.com.ng or one of its subdomains (received: ${candidateHost}).`,
+      });
     }
     const expectedProductId = productId(candidate);
     if (!expectedProductId) {
