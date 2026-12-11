@@ -9,8 +9,6 @@ Cloudflare Pages serves the handler at
 Set these variables in the Cloudflare Pages project's **Production** and
 **Preview** environment settings before using the endpoint:
 
-- `SITE_ORIGIN`: exact public origin, e.g. `https://godfirstdeals.com`
-  (no trailing slash).
 - `SUPABASE_URL`: the project's HTTPS Supabase URL.
 - `SUPABASE_PUBLISHABLE_KEY`: the project's publishable/anon key.
 
@@ -22,7 +20,9 @@ in browser code or commit them to Git.
 ## Request
 
 The caller must be signed in as a registered administrator and send a
-same-origin JSON POST with a bearer access token:
+same-origin JSON POST with a bearer access token. The handler compares the
+browser Origin header with the origin of the incoming Pages Function request;
+it does not rely on a separately configured SITE_ORIGIN string:
 
 ```json
 {

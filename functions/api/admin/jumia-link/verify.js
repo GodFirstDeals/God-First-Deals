@@ -133,8 +133,16 @@ async function resolveJumiaDestination(affiliateUrl) {
 export async function onRequestPost({ request, env }) {
   if (request.method !== "POST") return json(405, { error: "Method not allowed." });
   const origin = request.headers.get("origin");
-  const expectedOrigin = env.SITE_ORIGIN;
-  if (!origin || !expectedOrigin || origin !== expectedOrigin) {
+  let requestOrigin;
+  try {
+    requestOrigin = new URL(request.url).origin;
+  } catch {
+    return json(403, { error: "Request origin is not permitted." });
+  }
+  // Compare against the actual Pages Function request origin. This enforces
+  // same-origin requests without depending on a separately configured string
+  // that can differ between custom-domain and preview deployments.
+  if (!origin || origin !== requestOrigin) {
     return json(403, { error: "Request origin is not permitted." });
   }
   if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
