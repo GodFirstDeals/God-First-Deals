@@ -106,7 +106,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
       const renderCountries = () => {
         if (!options) return;
         const query = search?.value.trim().toLocaleLowerCase() || '';
-        const matches = countryRows.filter(country => country.name.toLocaleLowerCase().includes(query) || country.code.toLowerCase() === query);
+        const matches = countryRows.filter(country => countryLabel(country).toLocaleLowerCase().includes(query) || country.code.toLowerCase() === query);
         options.replaceChildren();
         matches.forEach(country => {
           const button = document.createElement('button');
@@ -119,7 +119,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
           button.append(name,currency);
           button.addEventListener('click',() => {
             selectedCountry = country;
-            try { localStorage.setItem('gfd-shopping-country',country.code); } catch {}
+            try { sessionStorage.setItem('gfd-shopping-country',country.code); } catch {}
             if (currentLabel) currentLabel.textContent = countryLabel(country);
             window.dispatchEvent(new CustomEvent('gfd-country-change',{detail:country}));
             showDialog(false);
@@ -135,7 +135,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
           countryRows = (data || []).sort((a,b) => countryLabel(a).localeCompare(countryLabel(b)));
           if (!countryRows.length) throw new Error('Country directory is not available.');
           let saved = '';
-          try { saved = localStorage.getItem('gfd-shopping-country') || ''; } catch {}
+          try { saved = sessionStorage.getItem('gfd-shopping-country') || ''; } catch {}
           selectedCountry = countryRows.find(country => country.code === saved) || null;
           if (selectedCountry && currentLabel) currentLabel.textContent = countryLabel(selectedCountry);
           if (!selectedCountry) showDialog(true);
