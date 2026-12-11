@@ -52,10 +52,17 @@ export function assessJumiaManualLink({ candidateUrl, affiliateUrl, resolvedDest
   } catch {
     return { accepted: false, status: "rejected", reason: "Affiliate link is not a valid URL." };
   }
-  if (affiliate.protocol !== "https:" ||
-      !["jmia.io", "jforce.jumia.com.ng"].includes(affiliate.hostname.toLowerCase()) ||
-      affiliate.username || affiliate.password || affiliate.port || affiliate.pathname === "/") {
-    return { accepted: false, status: "rejected", reason: "Affiliate link must use an approved HTTPS JForce host and contain a product path." };
+  const isShortJForce = ["jmia.io", "jforce.jumia.com.ng"].includes(affiliate.hostname.toLowerCase()) &&
+    affiliate.pathname !== "/";
+  const isExpandedJForce = affiliate.hostname.toLowerCase() === JUMIA_HOST &&
+    affiliate.pathname !== "/" &&
+    affiliate.searchParams.get("utm_source") === "JFORCE" &&
+    affiliate.searchParams.get("utm_medium") === "JF_Affiliate" &&
+    affiliate.searchParams.get("utm_campaign") === "JF_Affiliate_NG" &&
+    (affiliate.searchParams.get("adj_label") || "").includes("type*jforce");
+  if (affiliate.protocol !== "https:" || (!isShortJForce && !isExpandedJForce) ||
+      affiliate.username || affiliate.password || affiliate.port) {
+    return { accepted: false, status: "rejected", reason: "Affiliate link must be an approved HTTPS JForce short link or an expanded Jumia URL with JForce tracking markers." };
   }
   if (!resolvedDestinationUrl) {
     return { accepted: true, status: "awaiting_destination_verification", matches: false,
