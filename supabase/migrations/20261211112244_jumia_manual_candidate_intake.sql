@@ -5,7 +5,7 @@ alter table public.manual_affiliate_link_intakes
   drop constraint if exists manual_affiliate_link_intakes_candidate_product_url_check;
 alter table public.manual_affiliate_link_intakes
   add constraint manual_affiliate_link_intakes_candidate_product_url_check
-  check (candidate_product_url ~* '^https://([a-z0-9-]+\\.)*jumia\\.com\\.ng/');
+  check (candidate_product_url ~* '^https://([a-z0-9-]+\.)*jumia\.com\.ng/');
 
 -- Create a new Jumia draft from a URL and SKU supplied manually by an administrator.
 -- No marketplace login, crawling, or catalogue extraction is performed.
@@ -43,13 +43,13 @@ begin
     raise exception 'Enter a valid Jumia SKU.';
   end if;
   if char_length(v_url) > 2048
-     or v_url !~* '^https://([a-z0-9-]+\\.)*jumia\\.com\\.ng/[^[:space:]]+\\.html([?#].*)?$' then
+     or v_url !~* '^https://([a-z0-9-]+\.)*jumia\.com\.ng/[^[:space:]]+\.html([?#].*)?$' then
     raise exception 'Enter an HTTPS Jumia Nigeria product page URL.';
   end if;
 
   v_product_match := regexp_match(
     split_part(split_part(v_url, '?', 1), '#', 1),
-    '-((mpg|[a-z]{2,5})[a-z0-9]{5,}|[0-9]{6,})\\.html$',
+    '-((mpg|[a-z]{2,5})[a-z0-9]{5,}|[0-9]{6,})\.html$',
     'i'
   );
   if v_product_match is null then
@@ -150,12 +150,12 @@ begin
   end if;
 
   if p_candidate_url is null or char_length(p_candidate_url) > 2048
-     or p_candidate_url !~* '^https://([a-z0-9-]+\\.)*jumia\\.com\\.ng/[^[:space:]]+\\.html([?#].*)?$' then
+     or p_candidate_url !~* '^https://([a-z0-9-]+\.)*jumia\.com\.ng/[^[:space:]]+\.html([?#].*)?$' then
     raise exception 'Candidate must be an HTTPS Jumia Nigeria product URL.';
   end if;
 
   if p_affiliate_url is null or char_length(p_affiliate_url) > 2048
-     or p_affiliate_url !~* '^https://(jmia\\.io|jforce\\.jumia\\.com\\.ng)/[^[:space:]]+' then
+     or p_affiliate_url !~* '^https://(jmia\.io|jforce\.jumia\.com\.ng)/[^[:space:]]+' then
     raise exception 'Affiliate URL must use an approved HTTPS JForce host.';
   end if;
 
@@ -165,7 +165,7 @@ begin
 
   v_candidate_match := regexp_match(
     split_part(split_part(p_candidate_url, '?', 1), '#', 1),
-    '-((mpg|[a-z]{2,5})[a-z0-9]{5,}|[0-9]{6,})\\.html$',
+    '-((mpg|[a-z]{2,5})[a-z0-9]{5,}|[0-9]{6,})\.html$',
     'i'
   );
   if v_candidate_match is null then
@@ -188,13 +188,13 @@ begin
 
   if p_match_status in ('matched', 'rejected') then
     if p_resolved_url is null or char_length(p_resolved_url) > 2048
-       or p_resolved_url !~* '^https://www\\.jumia\\.com\\.ng/[^[:space:]]+\\.html([?#].*)?$' then
+       or p_resolved_url !~* '^https://www\.jumia\.com\.ng/[^[:space:]]+\.html([?#].*)?$' then
       raise exception 'A resolved Jumia Nigeria product URL is required.';
     end if;
 
     v_resolved_match := regexp_match(
       split_part(split_part(p_resolved_url, '?', 1), '#', 1),
-      '-((mpg|[a-z]{2,5})[a-z0-9]{5,}|[0-9]{6,})\\.html$',
+      '-((mpg|[a-z]{2,5})[a-z0-9]{5,}|[0-9]{6,})\.html$',
       'i'
     );
     if v_resolved_match is null then
