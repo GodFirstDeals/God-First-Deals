@@ -220,6 +220,125 @@ test("rejects deceptive domains that merely contain the Jumia name", async () =>
   }
 });
 
+
+test("allows an Adjust adj.st subdomain in the JForce redirect chain", async () => {
+  const original = globalThis.fetch;
+  const calls = [];
+  const destination = "https://www.jumia.com.ng/power-bank-mpg11965909.html";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "admin-user" });
+    if (url.endsWith("/rest/v1/rpc/is_admin")) return Response.json(true);
+    if (url === "https://jmia.io/yUsJkjy") {
+      return new Response(null, { status: 302, headers: { location: "https://aal4.adj.st/redirect" } });
+    }
+    if (url === "https://aal4.adj.st/redirect") {
+      return new Response(null, { status: 302, headers: { location: destination } });
+    }
+    if (url === destination) return new Response("product page", { status: 200 });
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: destination,
+        affiliateUrl: "https://jmia.io/yUsJkjy",
+      }),
+      env,
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.status, "matched_pending_tracking_verification");
+    assert.equal(body.productId, "mpg11965909");
+    assert.equal(calls.includes("https://aal4.adj.st/redirect"), true);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("accepts Jumia Nigeria apex and mobile candidate product URLs", async () => {
+  const original = globalThis.fetch;
+  const destination = "https://www.jumia.com.ng/power-bank-mpg11965909.html";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "admin-user" });
+    if (url.endsWith("/rest/v1/rpc/is_admin")) return Response.json(true);
+    if (url === "https://jmia.io/yUsJkjy") {
+      return new Response(null, { status: 302, headers: { location: destination } });
+    }
+    if (url === destination) return new Response("product page", { status: 200 });
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    for (const candidateUrl of [
+      "https://jumia.com.ng/power-bank-mpg11965909.html",
+      "https://m.jumia.com.ng/power-bank-mpg11965909.html",
+    ]) {
+      const response = await onRequestPost({
+        request: request({ candidateUrl, affiliateUrl: "https://jmia.io/yUsJkjy" }),
+        env,
+      });
+      const body = await response.json();
+      assert.equal(response.status, 200);
+      assert.equal(body.status, "matched_pending_tracking_verification");
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("still rejects a deceptive Adjust lookalike domain", async () => {
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "admin-user" });
+    if (url.endsWith("/rest/v1/rpc/is_admin")) return Response.json(true);
+    return new Response(null, { status: 302, headers: { location: "https://adj.st.attacker.example/collect" } });
+  };
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: "https://www.jumia.com.ng/power-bank-mpg11965909.html",
+        affiliateUrl: "https://jmia.io/yUsJkjy",
+      }),
+      env,
+    });
+    const body = await response.json();
+    assert.equal(response.status, 422);
+    assert.match(body.error, /adj\.st\.attacker\.example/);
+    assert.equal(calls.some((url) => url.includes("attacker.example")), false);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("rejects a candidate on a non-Jumia host with a diagnostic hostname", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "admin-user" });
+    if (url.endsWith("/rest/v1/rpc/is_admin")) return Response.json(true);
+    throw new Error("No affiliate fetch should occur");
+  };
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: "https://jumia.com.ng.attacker.example/product-123456.html",
+        affiliateUrl: "https://jmia.io/yUsJkjy",
+      }),
+      env,
+    });
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.match(body.error, /jumia\.com\.ng\.attacker\.example/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("denies signed-in users who are not administrators", async () => {
   const original = globalThis.fetch;
   const calls = mockAdminAndRedirect("https://www.jumia.com.ng/power-bank-mpg11965909.html", false);

@@ -49,7 +49,9 @@ it does not rely on a separately configured SITE_ORIGIN string:
 - The final response must still be HTTP 200 from the exact host
   `www.jumia.com.ng`. Other Jumia subdomains are intermediate hops only.
 - Maximum five redirects; each network operation has a seven-second timeout.
-- No caller-supplied destination host is fetched. When a redirect is rejected,
+- No caller-supplied destination host is fetched. The Adjust hop is only an
+  intermediate tracking redirect; it does not qualify as a product destination.
+- Adjust reference: https://help.adjust.com/en/article/deep-link-faqs When a redirect is rejected,
   the error reports only the hostname and confirms that no request was sent
   to it; query strings and paths are not exposed.
 - The handler does not download or parse product-page HTML.
