@@ -48,7 +48,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         setText("#published-description",translation.data.description||"");
         setText("#published-network",program?.network||"Marketplace");
         if(offer.data.price!=null&&offer.data.currency_code){
-          try{setText("#published-price",new Intl.NumberFormat(undefined,{style:"currency",currency:offer.data.currency_code}).format(Number(offer.data.price));}
+          try{setText("#published-price",new Intl.NumberFormat(undefined,{style:"currency",currency:offer.data.currency_code}).format(Number(offer.data.price)));}
           catch{setText("#published-price",offer.data.currency_code+" "+offer.data.price);}
         }
         const buy=document.querySelector<HTMLAnchorElement>("#published-buy");
