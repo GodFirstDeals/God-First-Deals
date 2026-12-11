@@ -73,27 +73,17 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
       try {
         const { data: country, error: countryError } = await supabase.from('countries').select('id,name,code').eq('code',countryCode).eq('is_active',true).maybeSingle();
         if (countryError || !country) throw new Error('Your selected country is not configured yet.');
-        const { data: products, error: productError } = await supabase.from('products').select('id,slug,is_trending,published_at').eq('status','published').order('published_at',{ascending:false});
-        if (productError) throw productError;
-        if (!products?.length) { if(status) status.textContent = 'No verified products are currently available for ' + (new Intl.DisplayNames(['en'],{type:'region'}).of(country.code) || country.name) + '. Please check back soon.'; return; }
-        const ids = products.map((p:any)=>p.id);
-        const [translations, images, offers] = await Promise.all([
-          supabase.from('product_translations').select('product_id,locale,name,short_description,description').in('product_id',ids),
-          supabase.from('product_images').select('product_id,image_url,alt_text,position').in('product_id',ids).eq('is_active',true).order('position'),
-          supabase.from('product_offers').select('product_id,affiliate_url,price,currency_code,affiliate_program_id').in('product_id',ids).eq('country_id',country.id).eq('is_active',true).eq('link_validation_status','valid')
-        ]);
-        if(translations.error||images.error||offers.error) throw new Error('Could not load approved product details.');
-        const rows: HTMLElement[]=[];
-        for(const product of products){
-          const translation=(translations.data||[]).find((t:any)=>t.product_id===product.id);
-          const image=(images.data||[]).find((i:any)=>i.product_id===product.id);
-          const offer=(offers.data||[]).find((o:any)=>o.product_id===product.id);
-          if(!translation||!image||!offer||!offer.affiliate_url) continue;
-          rows.push(makeCard(product,translation,image,offer));
-        }
+        const { data: eligible, error: catalogueError } = await supabase.rpc('get_verified_country_catalogue',{p_country_code:countryCode});
+        if (catalogueError) throw catalogueError;
+        const rows: HTMLElement[] = (eligible || []).map((item:any) => makeCard(
+          {id:item.product_id,slug:item.slug,is_trending:item.is_trending},
+          {name:item.name,short_description:item.short_description,description:item.description},
+          {image_url:item.image_url,alt_text:item.alt_text},
+          {affiliate_url:item.affiliate_url,price:item.price,currency_code:item.currency_code,network:item.network}
+        ));
         grid.replaceChildren(...rows); cards=[...grid.querySelectorAll<HTMLElement>('[data-product-card]')];
         if(status) status.hidden=true;
-        if(!rows.length && status) { status.hidden=false; status.textContent='No published products have a complete, verified offer for ' + (new Intl.DisplayNames(['en'],{type:'region'}).of(country.code) || country.name) + ' yet.'; }
+        if(!rows.length && status) { status.hidden=false; status.textContent='No products currently meet the verified delivery and quality requirements for ' + (new Intl.DisplayNames(['en'],{type:'region'}).of(country.code) || country.name) + '.'; }
         apply();
       } catch (error) {
         if(status) { status.hidden=false; status.textContent='Approved products could not be loaded right now. Please refresh later.'; }
