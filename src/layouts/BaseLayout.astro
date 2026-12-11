@@ -28,6 +28,23 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <title>{title}</title>
+  <style>
+.country-trigger{border:1px solid #dce1d7;background:transparent;color:#23473b;padding:10px 12px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.country-overlay{position:fixed;inset:0;z-index:1000;background:#102b25b8;display:grid;place-items:center;padding:18px}
+.country-overlay[hidden]{display:none}
+.country-panel{width:min(520px,100%);max-height:min(82vh,720px);overflow:auto;background:#fffefa;padding:28px;border-radius:8px;box-shadow:0 24px 80px #0003}
+.country-panel h2{font:400 30px/1.12 Georgia,serif;color:#18372f;margin:10px 0}
+.country-panel>p{color:#69766e;font-size:13px;line-height:1.65}
+.country-search{width:100%;height:46px;border:1px solid #dfe3da;padding:0 13px;margin:10px 0 8px;background:white;color:#18372f}
+.country-load-state{font-size:11px;color:#7b867e;min-height:18px}
+.country-options{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.country-option{display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px solid #e6e9e1;background:#fff;padding:10px;text-align:left;color:#243d32;cursor:pointer;font-size:12px}
+.country-option:hover,.country-option[aria-selected=true]{border-color:#b58a3b;background:#f7f5ed}
+.country-option small{color:#9a762f;font-size:9px}
+.country-close{margin-top:14px;border:0;background:#173d33;color:white;padding:11px 15px;cursor:pointer}
+.country-dialog-open{overflow:hidden}
+@media(max-width:560px){.country-panel{padding:22px 16px}.country-options{grid-template-columns:1fr}.country-trigger{padding:8px;font-size:11px}}
+</style>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -39,9 +56,21 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
         <nav class="main-nav" aria-label="Main navigation">
           <a href="/">Home</a><a href="/categories/">Categories</a><a href="/about/">About</a><a href="/contact/">Contact</a>
         </nav>
-        <a class="header-cta" href="/#discover">Explore deals <span aria-hidden="true">↗</span></a>
+        <button class="header-cta country-trigger" id="country-trigger" type="button" aria-haspopup="dialog" aria-controls="country-dialog"><span aria-hidden="true">◎</span> <span id="country-current">Choose country</span> <span aria-hidden="true">⌄</span></button>
       </div>
     </header>
+    <section class="country-overlay" id="country-dialog" role="dialog" aria-modal="true" aria-labelledby="country-title" hidden>
+      <div class="country-panel">
+        <span class="eyebrow">SHOPPING LOCATION</span>
+        <h2 id="country-title">Where are you shopping from?</h2>
+        <p>Choose your country to see only products with a verified offer for your market. You can change this at any time.</p>
+        <label class="visually-hidden" for="country-search">Search countries</label>
+        <input id="country-search" class="country-search" type="search" placeholder="Search your country…" autocomplete="off" />
+        <p id="country-load-state" class="country-load-state" role="status">Loading available countries…</p>
+        <div id="country-options" class="country-options" role="listbox" aria-label="Countries"></div>
+        <button type="button" class="country-close" id="country-close" hidden>Continue with selected country</button>
+      </div>
+    </section>
     <slot />
     <footer class="site-footer">
       <div class="footer-main">
@@ -52,13 +81,82 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
       <div class="footer-bottom"><span>© {new Date().getFullYear()} God First Deals</span><span>Independent product discovery. Shop with confidence.</span></div>
     </footer>
     <script>
+      import { supabase } from '../lib/supabase';
       const toggle = document.querySelector<HTMLButtonElement>('.menu-toggle');
       const nav = document.querySelector<HTMLElement>('.main-nav');
+      const dialog = document.querySelector<HTMLElement>('#country-dialog');
+      const trigger = document.querySelector<HTMLButtonElement>('#country-trigger');
+      const currentLabel = document.querySelector<HTMLElement>('#country-current');
+      const search = document.querySelector<HTMLInputElement>('#country-search');
+      const options = document.querySelector<HTMLElement>('#country-options');
+      const loadState = document.querySelector<HTMLElement>('#country-load-state');
+      const closeButton = document.querySelector<HTMLButtonElement>('#country-close');
+      let countryRows: Array<{id:string;code:string;name:string;currency_code:string}> = [];
+      let selectedCountry: {id:string;code:string;name:string;currency_code:string}|null = null;
+      const showDialog = (show:boolean) => {
+        if (!dialog) return;
+        dialog.hidden = !show;
+        document.body.classList.toggle('country-dialog-open', show);
+        if (show) search?.focus();
+      };
+      const countryLabel = (country:{code:string;name:string}) => {
+        try { return new Intl.DisplayNames(['en'],{type:'region'}).of(country.code) || country.name; }
+        catch { return country.name; }
+      };
+      const renderCountries = () => {
+        if (!options) return;
+        const query = search?.value.trim().toLocaleLowerCase() || '';
+        const matches = countryRows.filter(country => countryLabel(country).toLocaleLowerCase().includes(query) || country.code.toLowerCase() === query);
+        options.replaceChildren();
+        matches.forEach(country => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'country-option';
+          button.setAttribute('role','option');
+          button.setAttribute('aria-selected',String(selectedCountry?.code === country.code));
+          const name = document.createElement('span'); name.textContent = countryLabel(country);
+          const currency = document.createElement('small'); currency.textContent = country.currency_code;
+          button.append(name,currency);
+          button.addEventListener('click',() => {
+            selectedCountry = country;
+            try { sessionStorage.setItem('gfd-shopping-country',country.code); } catch {}
+            if (currentLabel) currentLabel.textContent = countryLabel(country);
+            window.dispatchEvent(new CustomEvent('gfd-country-change',{detail:country}));
+            showDialog(false);
+          });
+          options.append(button);
+        });
+        if (loadState) loadState.textContent = matches.length ? 'Select your country. Only verified local offers will be shown.' : 'No matching country found.';
+      };
+      const loadCountries = async () => {
+        try {
+          const {data,error} = await supabase.from('countries').select('id,code,name,currency_code').eq('is_active',true).order('name');
+          if (error) throw error;
+          countryRows = (data || []).sort((a,b) => countryLabel(a).localeCompare(countryLabel(b)));
+          if (!countryRows.length) throw new Error('Country directory is not available.');
+          let saved = '';
+          try { saved = sessionStorage.getItem('gfd-shopping-country') || ''; } catch {}
+          selectedCountry = countryRows.find(country => country.code === saved) || null;
+          if (selectedCountry && currentLabel) currentLabel.textContent = countryLabel(selectedCountry);
+          if (!selectedCountry) showDialog(true);
+          else showDialog(false);
+          renderCountries();
+          if (closeButton) closeButton.hidden = !selectedCountry;
+          if (selectedCountry) window.dispatchEvent(new CustomEvent('gfd-country-change',{detail:selectedCountry}));
+        } catch {
+          if (loadState) loadState.textContent = 'Country choices could not be loaded. Please refresh or try again.';
+          showDialog(true);
+        }
+      };
+      trigger?.addEventListener('click',() => showDialog(true));
+      closeButton?.addEventListener('click',() => { if(selectedCountry) showDialog(false); });
+      search?.addEventListener('input',renderCountries);
       toggle?.addEventListener('click', () => {
         const open = toggle.getAttribute('aria-expanded') !== 'true';
         toggle.setAttribute('aria-expanded', String(open));
         nav?.classList.toggle('is-open', open);
       });
+      void loadCountries();
     </script>
   </body>
 </html>
