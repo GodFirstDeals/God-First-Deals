@@ -58,6 +58,33 @@ test("rejects cross-origin requests before authentication or outbound fetch", as
   }
 });
 
+test("accepts the actual same-origin request without requiring SITE_ORIGIN configuration", async () => {
+  const original = globalThis.fetch;
+  const calls = mockAdminAndRedirect("https://www.jumia.com.ng/power-bank-mpg11965909.html");
+  try {
+    const sameOriginRequest = new Request("https://godfirstdeals.com/api/admin/jumia-link/verify", {
+      method: "POST",
+      headers: {
+        origin: "https://godfirstdeals.com",
+        authorization: "Bearer test-session-token",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        candidateUrl: "https://www.jumia.com.ng/power-bank-mpg11965909.html",
+        affiliateUrl: "https://jmia.io/yUsJkjy",
+      }),
+    });
+    const response = await onRequestPost({
+      request: sameOriginRequest,
+      env: { SUPABASE_URL: env.SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: env.SUPABASE_PUBLISHABLE_KEY },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(calls.length, 4);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("matches the resolved product but leaves tracking and publication disabled", async () => {
   const original = globalThis.fetch;
   const calls = mockAdminAndRedirect("https://www.jumia.com.ng/power-bank-mpg11965909.html");
