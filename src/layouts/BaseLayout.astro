@@ -149,7 +149,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
         document.querySelectorAll<HTMLInputElement>('#country-search').forEach(el => el.placeholder = translateUI('Search countries…',language.code));
         if (languageSearch) languageSearch.placeholder = translateUI('Search languages…',language.code);
         if (search) {}
-        window.dispatchEvent(new CustomEvent('gfd-language-applied',{detail:{code:language.code}}));
+        renderCountries();\n        window.dispatchEvent(new CustomEvent('gfd-language-applied',{detail:{code:language.code}}));
       };
       const renderLanguages = () => {
         if (!languageOptions) return;
@@ -186,7 +186,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
         if (show) search?.focus();
       };
       const countryLabel = (country:{code:string;name:string}) => {
-        try { return new Intl.DisplayNames(['en'],{type:'region'}).of(country.code) || country.name; }
+        try { return new Intl.DisplayNames([selectedLanguage],{type:'region'}).of(country.code) || country.name; }
         catch { return country.name; }
       };
       const renderCountries = () => {
