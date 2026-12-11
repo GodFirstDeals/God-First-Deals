@@ -17,7 +17,7 @@ const { id } = Astro.props as { id: string };
     <a href={`/product/?id=${encodeURIComponent(id)}`}>Continue to product details</a>
   </main>
   <script is:inline>
-    const productId = document.querySelector<HTMLElement>('[data-product-id]')?.dataset.productId;
+    const productId = window.location.pathname.split('/').filter(Boolean).pop();
     if (productId) window.location.replace('/product/?id=' + encodeURIComponent(productId));
   </script>
 </BaseLayout>
