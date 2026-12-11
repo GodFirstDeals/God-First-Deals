@@ -39,7 +39,7 @@ function safeHttpsUrl(value, hosts) {
 }
 
 function productId(url) {
-  const match = url.pathname.match(/-((?:(?:mpg|[a-z]{2,5})[a-z0-9]{5,}|[0-9]{6,}))\\.html$/i);
+  const match = url.pathname.match(/-((?:(?:mpg|[a-z]{2,5})[a-z0-9]{5,}|[0-9]{6,}))\.html$/i);
   return match ? match[1].toLowerCase() : null;
 }
 
