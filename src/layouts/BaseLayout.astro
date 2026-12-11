@@ -99,6 +99,10 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
         document.body.classList.toggle('country-dialog-open', show);
         if (show) search?.focus();
       };
+      const countryLabel = (country:{code:string;name:string}) => {
+        try { return new Intl.DisplayNames(['en'],{type:'region'}).of(country.code) || country.name; }
+        catch { return country.name; }
+      };
       const renderCountries = () => {
         if (!options) return;
         const query = search?.value.trim().toLocaleLowerCase() || '';
@@ -110,13 +114,13 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
           button.className = 'country-option';
           button.setAttribute('role','option');
           button.setAttribute('aria-selected',String(selectedCountry?.code === country.code));
-          const name = document.createElement('span'); name.textContent = country.name;
+          const name = document.createElement('span'); name.textContent = countryLabel(country);
           const currency = document.createElement('small'); currency.textContent = country.currency_code;
           button.append(name,currency);
           button.addEventListener('click',() => {
             selectedCountry = country;
             try { localStorage.setItem('gfd-shopping-country',country.code); } catch {}
-            if (currentLabel) currentLabel.textContent = country.name;
+            if (currentLabel) currentLabel.textContent = countryLabel(country);
             window.dispatchEvent(new CustomEvent('gfd-country-change',{detail:country}));
             showDialog(false);
           });
@@ -128,12 +132,12 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
         try {
           const {data,error} = await supabase.from('countries').select('id,code,name,currency_code').eq('is_active',true).order('name');
           if (error) throw error;
-          countryRows = data || [];
+          countryRows = (data || []).sort((a,b) => countryLabel(a).localeCompare(countryLabel(b)));
           if (!countryRows.length) throw new Error('Country directory is not available.');
           let saved = '';
           try { saved = localStorage.getItem('gfd-shopping-country') || ''; } catch {}
           selectedCountry = countryRows.find(country => country.code === saved) || null;
-          if (selectedCountry && currentLabel) currentLabel.textContent = selectedCountry.name;
+          if (selectedCountry && currentLabel) currentLabel.textContent = countryLabel(selectedCountry);
           if (!selectedCountry) showDialog(true);
           else showDialog(false);
           renderCountries();
