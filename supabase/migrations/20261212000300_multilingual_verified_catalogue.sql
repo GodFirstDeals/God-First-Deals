@@ -4,7 +4,9 @@ begin;
 -- Public catalogue reads are served only when the selected country's latest
 -- evidence confirms stock, delivery, tax/import status, a valid affiliate link,
 -- a current authorised image, a matching sourced description and a fresh price.
-drop function if exists public.get_verified_country_catalogue(text);\n\ncreate function public.get_verified_country_catalogue(p_country_code text, p_locale text)
+drop function if exists public.get_verified_country_catalogue(text);
+
+create function public.get_verified_country_catalogue(p_country_code text, p_locale text)
 returns table (
   product_id uuid,
   slug text,
@@ -90,7 +92,9 @@ as $$
     limit 1
   ) current_price on true
   where p.status = 'published'
-    and c.code = upper(trim(p_country_code))\n    and lower(split_part(t.locale, '-', 1)) = lower(trim(p_locale))\n    and lower(trim(p_locale)) in ('en','fr','es','pt','ar','ha','yo','ig','sw','de','zh','hi','ja')
+    and c.code = upper(trim(p_country_code))
+    and lower(split_part(t.locale, '-', 1)) = lower(trim(p_locale))
+    and lower(trim(p_locale)) in ('en','fr','es','pt','ar','ha','yo','ig','sw','de','zh','hi','ja')
     and c.is_active = true
     and o.is_active = true
     and o.availability = 'in_stock'
