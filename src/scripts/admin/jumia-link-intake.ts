@@ -172,6 +172,7 @@ import { supabase } from "../../lib/supabase";
       const { data: productData, error: productError } = await supabase.from("products")
         .select("id,slug,sku,reference_url,status")
         .eq("status", "draft")
+        .eq("source_active", false)
         .order("created_at", { ascending: false });
       if (productError) throw new Error("Could not load draft products.");
       const products = (productData || []) as unknown as DraftProduct[];
