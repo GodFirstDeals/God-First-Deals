@@ -129,6 +129,36 @@ as $$
         and prior.verified_at <= now()
         and (prior.expires_at is null or prior.expires_at > prior.observed_at)
     ) >= 2
+    and exists (
+      select 1
+      from public.product_source_evidence pse
+      where pse.product_id = p.id
+        and pse.affiliate_program_id = o.affiliate_program_id
+        and pse.verification_status = 'verified'
+        and pse.rating >= 4.0
+        and pse.review_count >= 50
+        and pse.seller_positive_rating >= 85
+        and pse.seller_months_selling >= 6
+        and pse.badge_check_available is true
+        and pse.source_url ~* '^https?://'
+        and pse.verified_at is not null
+        and pse.verified_at <= now()
+        and (pse.expires_at is null or pse.expires_at > now())
+        and pse.observed_at = (
+          select max(latest.observed_at)
+          from public.product_source_evidence latest
+          where latest.product_id = p.id
+            and latest.affiliate_program_id = o.affiliate_program_id
+        )
+        and (
+          lower(ap.network) <> 'jumia'
+          or exists (
+            select 1
+            from jsonb_array_elements_text(coalesce(pse.seller_badges, '[]'::jsonb)) badge(value)
+            where lower(trim(badge.value)) in ('official store','verified seller')
+          )
+        )
+    )
     and nullif(trim(t.description), '') is not null
     and exists (
       select 1
