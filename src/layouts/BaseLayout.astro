@@ -148,7 +148,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://godfirstdea
         }
         document.querySelectorAll<HTMLInputElement>('#country-search').forEach(el => el.placeholder = translateUI('Search countries…',language.code));
         if (languageSearch) languageSearch.placeholder = translateUI('Search languages…',language.code);
-        if (search) {}
+
         renderCountries();\n        window.dispatchEvent(new CustomEvent('gfd-language-applied',{detail:{code:language.code}}));
       };
       const renderLanguages = () => {
