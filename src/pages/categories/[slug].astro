@@ -13,9 +13,9 @@ const { category } = Astro.props;
 ---
 <BaseLayout title={`${category} Deals | God First Deals`} description={`Browse approved ${category.toLowerCase()} finds from God First Deals.`}>
   <main id="main" class="shell listing-page">
-    <div class="breadcrumbs"><a href="/">Home</a><span> / </span><a href="/categories/">Categories</a><span> / ${category}</span></div>
+    <div class="breadcrumbs"><a href="/">Home</a><span> / </span><a href="/categories/">Categories</a><span> / {category}</span></div>
     <span class="eyebrow">A PLACE TO START</span>
-    <h1>${category} deals</h1>
+    <h1>{category} deals</h1>
     <p class="page-intro">Browse products that have passed our evidence checks and been approved for publication.</p>
     <p class="empty-state">Approved products will appear here as they become available in this category. <a href="/">Explore the latest approved finds</a>.</p>
   </main>
