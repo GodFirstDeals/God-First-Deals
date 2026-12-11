@@ -75,7 +75,7 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
         if (countryError || !country) throw new Error('Your selected country is not configured yet.');
         const { data: products, error: productError } = await supabase.from('products').select('id,slug,is_trending,published_at').eq('status','published').order('published_at',{ascending:false});
         if (productError) throw productError;
-        if (!products?.length) { if(status) status.textContent = 'No verified products are currently available for ' + country.name + '. Please check back soon.'; return; }
+        if (!products?.length) { if(status) status.textContent = 'No verified products are currently available for ' + (new Intl.DisplayNames(['en'],{type:'region'}).of(country.code) || country.name) + '. Please check back soon.'; return; }
         const ids = products.map((p:any)=>p.id);
         const [translations, images, offers] = await Promise.all([
           supabase.from('product_translations').select('product_id,locale,name,short_description,description').in('product_id',ids),
@@ -93,7 +93,7 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
         }
         grid.replaceChildren(...rows); cards=[...grid.querySelectorAll<HTMLElement>('[data-product-card]')];
         if(status) status.hidden=true;
-        if(!rows.length && status) { status.hidden=false; status.textContent='No published products have a complete, verified offer for ' + country.name + ' yet.'; }
+        if(!rows.length && status) { status.hidden=false; status.textContent='No published products have a complete, verified offer for ' + (new Intl.DisplayNames(['en'],{type:'region'}).of(country.code) || country.name) + ' yet.'; }
         apply();
       } catch (error) {
         if(status) { status.hidden=false; status.textContent='Approved products could not be loaded right now. Please refresh later.'; }
@@ -121,5 +121,5 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
       cards = [];
       void loadPublishedCatalogue(currentCountryCode);
     });
-  </script>t>
+  </script>
 </BaseLayout>
