@@ -33,7 +33,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       try{
         const {data:product,error}=await supabase.from("products").select("id,status").eq("id",productId).eq("status","published").maybeSingle();
         if(error||!product)throw new Error("This product is not currently published.");
-        const {data:country,error:countryError}=await supabase.from("countries").select("id,name").eq("code",countryCode).eq("is_active",true).maybeSingle();
+        const {data:country,error:countryError}=await supabase.from("countries").select("id,name,code").eq("code",countryCode).eq("is_active",true).maybeSingle();
         if(countryError||!country)throw new Error("Your selected country is not configured.");
         const {data:catalogue,error:catalogueError}=await supabase.rpc("get_verified_country_catalogue",{p_country_code:countryCode});
         if(catalogueError)throw catalogueError;
