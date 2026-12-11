@@ -83,7 +83,7 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
           supabase.from('product_offers').select('product_id,affiliate_url,price,currency_code,affiliate_program_id').in('product_id',ids).eq('country_id',country.id).eq('is_active',true).eq('link_validation_status','valid')
         ]);
         if(translations.error||images.error||offers.error) throw new Error('Could not load approved product details.');
-        const rows=[];
+        const rows: HTMLElement[]=[];
         for(const product of products){
           const translation=(translations.data||[]).find((t:any)=>t.product_id===product.id);
           const image=(images.data||[]).find((i:any)=>i.product_id===product.id);
