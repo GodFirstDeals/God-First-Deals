@@ -192,3 +192,61 @@ test("recognizes Jumia product URLs with numeric-only product IDs", async () => 
     globalThis.fetch = original;
   }
 });
+
+
+test("accepts an expanded JForce Jumia URL with required tracking markers", async () => {
+  const original = globalThis.fetch;
+  const expanded = "https://www.jumia.com.ng/kettle-419473818.html?utm_source=JFORCE&utm_medium=JF_Affiliate&utm_campaign=JF_Affiliate_NG&adj_label=casid*test^type*jforce";
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "admin-user" });
+    if (url.endsWith("/rest/v1/rpc/is_admin")) return Response.json(true);
+    if (url === expanded) return new Response("product page", { status: 200 });
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: "https://www.jumia.com.ng/kettle-419473818.html",
+        affiliateUrl: expanded,
+      }),
+      env,
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.status, "matched_pending_tracking_verification");
+    assert.equal(body.productId, "419473818");
+    assert.equal(body.trackingStatus, "unverified");
+    assert.equal(body.publicationEnabled, false);
+    assert.equal(calls.includes(expanded), true);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("rejects a direct Jumia URL without JForce tracking markers", async () => {
+  const original = globalThis.fetch;
+  let productFetched = false;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "admin-user" });
+    if (url.endsWith("/rest/v1/rpc/is_admin")) return Response.json(true);
+    productFetched = true;
+    return new Response("product page", { status: 200 });
+  };
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: "https://www.jumia.com.ng/kettle-419473818.html",
+        affiliateUrl: "https://www.jumia.com.ng/kettle-419473818.html",
+      }),
+      env,
+    });
+    assert.equal(response.status, 422);
+    assert.equal(productFetched, false);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

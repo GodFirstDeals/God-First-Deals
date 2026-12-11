@@ -71,7 +71,43 @@ async function verifyAdministrator(request, env) {
   return (await adminResponse.json()) === true;
 }
 
+function hasJForceTracking(url) {
+  return url.searchParams.get("utm_source") === "JFORCE" &&
+    url.searchParams.get("utm_medium") === "JF_Affiliate" &&
+    url.searchParams.get("utm_campaign") === "JF_Affiliate_NG" &&
+    (url.searchParams.get("adj_label") || "").includes("type*jforce");
+}
+
 async function resolveJumiaDestination(affiliateUrl) {
+  const directJumia = safeHttpsUrl(affiliateUrl, new Set([JUMIA_HOST]));
+  if (directJumia) {
+    if (!hasJForceTracking(directJumia)) {
+      return { ok: false, reason: "A direct Jumia URL must contain the required JForce tracking markers." };
+    }
+    if (!productId(directJumia)) {
+      return { ok: false, reason: "The direct JForce URL does not contain a recognized product identifier." };
+    }
+    let response;
+    try {
+      response = await fetch(directJumia.toString(), {
+        method: "GET",
+        redirect: "manual",
+        headers: {
+          "user-agent": "GodFirstDeals-LinkVerifier/1.0",
+          accept: "text/html,application/xhtml+xml",
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch {
+      return { ok: false, reason: "The JForce destination could not be reached safely." };
+    }
+    await response.body?.cancel();
+    if (response.status !== 200) {
+      return { ok: false, reason: "The direct JForce URL did not return a Jumia product page." };
+    }
+    return { ok: true, destinationUrl: directJumia.toString(), productId: productId(directJumia) };
+  }
+
   let current = safeHttpsUrl(affiliateUrl, ALLOWED_START_HOSTS);
   if (!current || current.pathname === "/") {
     return { ok: false, reason: "Enter a valid HTTPS JForce product link." };
