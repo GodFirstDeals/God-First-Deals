@@ -170,3 +170,25 @@ test("denies signed-in users who are not administrators", async () => {
     globalThis.fetch = original;
   }
 });
+
+test("recognizes Jumia product URLs with numeric-only product IDs", async () => {
+  const original = globalThis.fetch;
+  const calls = mockAdminAndRedirect("https://www.jumia.com.ng/yinowo-yinowo-yc19-60000mah-power-bank-22.5w-super-fast-charge-with-four-charging-ports-dual-lines-418864735.html");
+  try {
+    const response = await onRequestPost({
+      request: request({
+        candidateUrl: "https://www.jumia.com.ng/yinowo-yinowo-yc19-60000mah-power-bank-22.5w-super-fast-charge-with-four-charging-ports-dual-lines-418864735.html",
+        affiliateUrl: "https://jmia.io/yUsJkjy",
+      }),
+      env,
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.status, "matched_pending_tracking_verification");
+    assert.equal(body.productId, "418864735");
+    assert.equal(body.publicationEnabled, false);
+    assert.equal(calls.length, 4);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
