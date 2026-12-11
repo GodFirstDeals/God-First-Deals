@@ -68,14 +68,14 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
       }
       return article;
     }
-    async function loadPublishedCatalogue() {
+    async function loadPublishedCatalogue(countryCode: string) {
       if (!grid) return;
       try {
-        const { data: country, error: countryError } = await supabase.from('countries').select('id').eq('code','NG').eq('is_active',true).maybeSingle();
-        if (countryError || !country) throw new Error('Nigeria catalogue is not configured yet.');
+        const { data: country, error: countryError } = await supabase.from('countries').select('id,name,code').eq('code',countryCode).eq('is_active',true).maybeSingle();
+        if (countryError || !country) throw new Error('Your selected country is not configured yet.');
         const { data: products, error: productError } = await supabase.from('products').select('id,slug,is_trending,published_at').eq('status','published').order('published_at',{ascending:false});
         if (productError) throw productError;
-        if (!products?.length) { if(status) status.textContent = 'No approved products are published yet. Please check back soon.'; return; }
+        if (!products?.length) { if(status) status.textContent = 'No verified products are currently available for ' + country.name + '. Please check back soon.'; return; }
         const ids = products.map((p:any)=>p.id);
         const [translations, images, offers] = await Promise.all([
           supabase.from('product_translations').select('product_id,locale,name,short_description,description').in('product_id',ids),
@@ -93,7 +93,7 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
         }
         grid.replaceChildren(...rows); cards=[...grid.querySelectorAll<HTMLElement>('[data-product-card]')];
         if(status) status.hidden=true;
-        if(!rows.length && status) { status.hidden=false; status.textContent='No published products have a complete active Nigerian offer yet.'; }
+        if(!rows.length && status) { status.hidden=false; status.textContent='No published products have a complete, verified offer for ' + country.name + ' yet.'; }
         apply();
       } catch (error) {
         if(status) { status.hidden=false; status.textContent='Approved products could not be loaded right now. Please refresh later.'; }
@@ -106,6 +106,20 @@ const categoryIcons = ['⚡','⌁','♫','✧','⌂','◒','☼','➤','✿','�
     }));
     search?.addEventListener('input', apply);
     if (params.get('type') === 'trending') { selected = 'trending'; buttons.forEach((button) => button.classList.toggle('active', button.dataset.filter === 'trending')); }
-    void loadPublishedCatalogue();
+    const getSelectedCountryCode = () => {
+      try { return localStorage.getItem('gfd-shopping-country') || ''; } catch { return ''; }
+    };
+    let currentCountryCode = getSelectedCountryCode();
+    if (currentCountryCode) void loadPublishedCatalogue(currentCountryCode);
+    else if (status) status.textContent = 'Choose your country to see products verified for delivery to your market.';
+    window.addEventListener('gfd-country-change', (event) => {
+      const country = (event as CustomEvent<{code:string}>).detail;
+      if (!country?.code || country.code === currentCountryCode) return;
+      currentCountryCode = country.code;
+      if (status) { status.hidden = false; status.textContent = 'Checking verified offers for ' + country.code + '…'; }
+      if (grid) grid.replaceChildren();
+      cards = [];
+      void loadPublishedCatalogue(currentCountryCode);
+    });
   </script>t>
 </BaseLayout>
