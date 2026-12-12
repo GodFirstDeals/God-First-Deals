@@ -37,6 +37,19 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
       </form>
       <p id="run-message" class="message" role="status" aria-live="polite"></p>
       <div id="results" class="results-area" aria-live="polite"></div>
+      <section class="translation-panel" aria-labelledby="translation-heading">
+        <span class="eyebrow">GLOBAL LANGUAGE WORKFLOW</span>
+        <h2 id="translation-heading">Product translation queue</h2>
+        <p>Queue each product for the supported languages. Translation drafts must be reviewed before they can appear in a visitor's selected language.</p>
+        <form id="translation-queue-form" class="run-controls">
+          <div><label for="translation-product">Draft product</label><select id="translation-product" required><option value="">Loading draft products…</option></select></div>
+          <div><label for="translation-source-locale">Original language</label><select id="translation-source-locale"><option value="en">English</option><option value="fr">French</option><option value="es">Spanish</option><option value="pt">Portuguese</option><option value="ar">Arabic</option><option value="ha">Hausa</option><option value="yo">Yoruba</option><option value="ig">Igbo</option><option value="sw">Swahili</option><option value="de">German</option><option value="zh">Chinese</option><option value="hi">Hindi</option><option value="ja">Japanese</option></select></div>
+          <button id="translation-queue-button" class="primary-button" type="submit">Queue translations <span>→</span></button>
+        </form>
+        <p id="translation-message" class="message" role="status" aria-live="polite"></p>
+        <div id="translation-jobs" class="result-list" aria-live="polite"></div>
+        <p class="translation-note">Automatic translation provider is not connected yet. The queue is ready; generated drafts will remain unavailable to shoppers until a translation provider is configured and each translation is reviewed and approved.</p>
+      </section>
     </section>
     <JumiaLinkIntake />
     <p class="disclaimer">A pass means <strong>approved for human publication review</strong> only. It does not publish a product or authorize automatic publication.</p>
@@ -80,6 +93,7 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
 .gate-mark{font-weight:900;flex:0 0 14px}.gate-mark.pass{color:#4c815d}.gate-mark.fail{color:#ad792c}
 .gate-reason{display:block;color:#8a948c;font-size:9px;margin-top:2px}
 .empty-results{padding:28px;text-align:center;background:#f6f7f2;color:#78847b;font-size:12px}
+.translation-panel{margin-top:32px;padding-top:28px;border-top:1px solid #e5e9e1}.translation-panel h2{margin:8px 0 10px}.translation-panel>p{font-size:12px;line-height:1.7;color:#718078;max-width:720px}.translation-note{padding:12px;background:#f5f6f1;border-left:3px solid #b28a3e}
 .disclaimer{text-align:center;margin:24px auto 0;max-width:640px;font-size:10px;line-height:1.7;color:#879188}.disclaimer strong{color:#536b5b}
 [hidden]{display:none!important}
 @media(max-width:620px){.admin-shell{padding-top:38px}.admin-heading{display:block}.read-only{display:inline-block;margin-top:17px}.run-controls{display:grid}.run-controls select{max-width:none}.summary-grid{gap:6px}.summary-card{padding:12px 9px}.summary-card strong{font-size:25px}.summary-card span{font-size:8px}.gate-list{grid-template-columns:1fr}.result-card{padding:13px}.result-card-head{gap:8px}.result-card h3{font-size:18px}}
@@ -123,6 +137,81 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
   const signOutButton = requireElement("#sign-out");
   const countrySelect = requireElement("#country-code");
   const resultsArea = requireElement("#results");
+  const translationForm = requireElement("#translation-queue-form");
+  const translationProduct = requireElement("#translation-product");
+  const translationSourceLocale = requireElement("#translation-source-locale");
+  const translationButton = requireElement("#translation-queue-button");
+  const translationMessage = requireElement("#translation-message");
+  const translationJobs = requireElement("#translation-jobs");
+
+  async function loadTranslationProducts() {
+    const { data, error } = await supabase.from("products")
+      .select("id,slug,status").in("status", ["draft","published"]).order("created_at", {ascending:false});
+    if (error) throw new Error("Could not load products for translation.");
+    translationProduct.replaceChildren();
+    for (const product of data ?? []) {
+      const option = document.createElement("option");
+      option.value = product.id;
+      option.textContent = product.slug + " · " + product.status;
+      translationProduct.append(option);
+    }
+    if (!data?.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No products available";
+      translationProduct.append(option);
+    }
+  }
+
+  async function loadTranslationJobs() {
+    const { data, error } = await supabase.from("product_translation_jobs")
+      .select("id,product_id,target_locale,status,provider,error_message,created_at")
+      .order("created_at", {ascending:false}).limit(100);
+    if (error) throw new Error("Could not load translation jobs.");
+    translationJobs.replaceChildren();
+    for (const job of data ?? []) {
+      const item = document.createElement("article");
+      item.className = "result-card";
+      const heading = document.createElement("h3");
+      heading.textContent = job.target_locale.toUpperCase() + " · " + job.status.replaceAll("_"," ").toUpperCase();
+      const details = document.createElement("p");
+      details.textContent = "Product " + job.product_id + (job.provider ? " · Provider: " + job.provider : "");
+      item.append(heading,details);
+      if (job.error_message) {
+        const error = document.createElement("p");
+        error.textContent = job.error_message;
+        item.append(error);
+      }
+      translationJobs.append(item);
+    }
+    if (!data?.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-results";
+      empty.textContent = "No translation jobs have been queued yet.";
+      translationJobs.append(empty);
+    }
+  }
+
+  translationForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    translationButton.setAttribute("disabled","");
+    message(translationMessage,"Preparing language jobs…");
+    try {
+      if (!(await verifyAdministrator())) throw new Error("Administrator access is required.");
+      const { data, error } = await supabase.rpc("enqueue_product_translation_jobs", {
+        p_product_id: translationProduct.value,
+        p_source_locale: translationSourceLocale.value
+      });
+      if (error) throw new Error(error.message || "Could not queue translations.");
+      message(translationMessage,String(data) + " language jobs are ready. Translation generation still requires a configured provider.");
+      await loadTranslationJobs();
+    } catch (error) {
+      message(translationMessage,error instanceof Error ? error.message : "Could not queue translations.",true);
+    } finally {
+      translationButton.removeAttribute("disabled");
+    }
+  });
+
 
   function message(element, text, error = false) {
     element.textContent = text;
@@ -282,6 +371,8 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
       if (error) throw new Error("Sign-in failed. Check your details and try again.");
       if (!(await verifyAdministrator())) throw new Error("Administrator access is required.");
       await loadCountries();
+      await loadTranslationProducts();
+      await loadTranslationJobs();
       showDashboard();
       message(loginMessage, "");
     } catch (error) {
@@ -328,6 +419,8 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
   } else try {
     if (await verifyAdministrator()) {
       await loadCountries();
+      await loadTranslationProducts();
+      await loadTranslationJobs();
       showDashboard();
     } else {
       showLogin();
