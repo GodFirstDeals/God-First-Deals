@@ -48,7 +48,7 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
         </form>
         <p id="translation-message" class="message" role="status" aria-live="polite"></p>
         <div id="translation-jobs" class="result-list" aria-live="polite"></div>
-        <p class="translation-note">Automatic translation provider is not connected yet. The queue is ready; generated drafts will remain unavailable to shoppers until a translation provider is configured and each translation is reviewed and approved.</p>
+        <p class="translation-note">Google Cloud Translation creates draft text only. Every result stays in needs-review status and remains hidden from shoppers until an administrator reviews and approves it.</p>
       </section>
     </section>
     <JumiaLinkIntake />
@@ -177,6 +177,32 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
       const details = document.createElement("p");
       details.textContent = "Product " + job.product_id + (job.provider ? " · Provider: " + job.provider : "");
       item.append(heading,details);
+      if (job.status === "queued") {
+        const generate = document.createElement("button");
+        generate.type = "button";
+        generate.className = "primary-button";
+        generate.textContent = "Generate translation draft";
+        generate.style.marginTop = "12px";
+        generate.addEventListener("click", async () => {
+          generate.disabled = true;
+          generate.textContent = "Translating…";
+          try {
+            if (!(await verifyAdministrator())) throw new Error("Administrator access is required.");
+            const { data, error } = await supabase.functions.invoke("generate-product-translation", {
+              body: { job_id: job.id }
+            });
+            if (error) throw new Error(error.message || "Translation request failed.");
+            if (data?.error) throw new Error(data.error);
+            message(translationMessage, data?.message || "Translation draft created for review.");
+            await loadTranslationJobs();
+          } catch (error) {
+            generate.disabled = false;
+            generate.textContent = "Retry translation";
+            message(translationMessage, error instanceof Error ? error.message : "Translation request failed.", true);
+          }
+        });
+        item.append(generate);
+      }
       if (job.error_message) {
         const error = document.createElement("p");
         error.textContent = job.error_message;
