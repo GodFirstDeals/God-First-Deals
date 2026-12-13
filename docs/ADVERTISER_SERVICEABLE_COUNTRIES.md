@@ -6,9 +6,9 @@ This migration adds a second, advertiser-level restriction layer:
 
 - `affiliate_program_service_areas` stores verified countries in which an affiliate programme says it can serve customers.
 - A country is accepted only when its status is `verified`, its source URL is present, and its verification timestamp is current.
-- Once a programme has at least one current verified service-area row, offers outside that allowlist are deactivated and future attempts to create or activate unsupported offers are rejected.
+- Once any service-area record exists for a programme, only countries with a current verified row are allowed. Offers outside that verified allowlist are deactivated; future attempts to create or activate unsupported offers are rejected. An unreviewed, rejected or expired entry therefore fails closed.
 - Existing product records are retained. Deactivated offers are not deleted.
-- When no advertiser-level service-area data has been recorded yet, the existing product-country evidence checks still apply. This is explicitly an unknown state, not proof of worldwide availability.
+- When no advertiser-level service-area records have been entered yet, the existing product-country evidence checks still apply. This is explicitly an unknown state, not proof of worldwide availability. This is explicitly an unknown state, not proof of worldwide availability.
 
 ## Important integration limitation
 
