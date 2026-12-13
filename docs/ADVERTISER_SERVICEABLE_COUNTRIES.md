@@ -23,3 +23,20 @@ The admin dry-run validation service now reads advertiser service-area rows and 
 CJ programme terms are not automatically synchronized. An administrator must enter and verify the service-area evidence for each advertiser. The other three CJ advertiser programmes have not yet been entered because their serviceable areas and terms have not been reviewed. Recheck terms when they change.
 
 Do not infer worldwide coverage from missing restrictions or from conversion statistics.
+
+## Structured advertiser programme terms
+
+The live database now has an affiliate_program_terms registry with admin-only row access. It stores the source URL, programme terms name/version, review date, optional expiry, verification status and structured policy/commission data.
+
+Amazfit US terms supplied by the publisher were recorded as verified on 2026-12-13:
+
+- Both listed purchase actions are US-customer actions, have a 30-day referral period, unlimited occurrences, Standard locking after the 10th of the month, and a 4% base commission.
+- Item-list overrides are recorded exactly: list 45594 = 0% (non-commissionable); 50869 = 5%; 50868 = 6%; 50871 = 8%; 58175 = 10%.
+- Direct linking is recorded as not allowed; email, software and social media are allowed; coupons are restricted to programme-exclusive coupons; negative matching is required for protected SEM keywords.
+- The protected keyword list was not provided in full in the captured terms, so keyword-level checks are not implemented. The terms record explicitly flags that missing list.
+- The 5%-10% item-list rate must not be assigned to a product unless its CJ item-list membership is independently verified. The programme's 4% base rate is not a guarantee of a product's commission.
+- The free-shipping-over-$30 statement is stored as a US-only programme note and must still be checked against each product/order; it is not a delivery promise.
+
+The draft-product validation service now reads current verified programme terms and includes them in its validation result. It also applies the terms' explicit country allowlist. The service-area table remains the primary live advertiser-country gate.
+
+Not yet implemented: automatic CJ terms synchronization; protected-keyword list enforcement; paid-search campaign controls; per-product CJ item-list membership lookup and commission calculation. Until those are connected to authoritative CJ data, do not treat these fields as fully automated compliance checks.
