@@ -371,6 +371,7 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
       country: targetCountry,
       status: validation.status,
       validation,
+      affiliateProgramTerms: selectedOffer?.programTerms ?? null,
       evidenceLimitations: limitations,
     };
   });
