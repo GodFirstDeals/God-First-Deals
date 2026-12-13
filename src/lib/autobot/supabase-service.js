@@ -107,7 +107,7 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
   const programIds = [...new Set(offers.map((offer) => offer.affiliate_program_id))];
   const accountIds = [...new Set(offers.map((offer) => offer.affiliate_account_id).filter(Boolean))];
 
-  const [priceHistory, programs, accounts, countryEvidence, imageEvidence] = await Promise.all([
+  const [priceHistory, programs, accounts, countryEvidence, imageEvidence, serviceAreas] = await Promise.all([
     offerIds.length
       ? fetchRows("price_history", client.from("price_history").select("*")
           .in("product_offer_id", offerIds).order("observed_at", { ascending: false }))
@@ -127,6 +127,10 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
       ? fetchRows("product_image_evidence", client.from("product_image_evidence").select("*")
           .in("product_image_id", imageIds).order("observed_at", { ascending: false }))
       : Promise.resolve([]),
+    programIds.length
+      ? fetchRows("affiliate_program_service_areas", client.from("affiliate_program_service_areas").select("*")
+          .in("affiliate_program_id", programIds))
+      : Promise.resolve([]),
   ]);
 
   const now = Date.now();
@@ -136,6 +140,7 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
   const historyByOffer = groupBy(priceHistory, "product_offer_id");
   const programById = Object.fromEntries(programs.map((row) => [row.id, row]));
   const accountById = Object.fromEntries(accounts.map((row) => [row.id, row]));
+  const serviceAreasByProgram = groupBy(serviceAreas, "affiliate_program_id");
 
   const sourceLatest = latestBy(sourceEvidence, (row) => `${row.product_id}|${row.affiliate_program_id}`);
   const countryLatest = latestBy(countryEvidence, (row) => `${row.product_offer_id}|${row.country_id}`);
@@ -148,7 +153,16 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
       productTranslations.find((item) => item.locale === country.default_locale) ??
       productTranslations[0] ?? null;
     const locale = translation?.locale ?? country.default_locale;
-    const productOffers = [...(offersByProduct[product.id] ?? [])].sort((a, b) => {
+    const productOffers = [...(offersByProduct[product.id] ?? [])].filter((offer) => {
+      const restrictions = serviceAreasByProgram[offer.affiliate_program_id] ?? [];
+      // No recorded advertiser-country rules means unknown; existing verified
+      // product-level country evidence remains mandatory. Once any rule exists,
+      // only a current verified country row is allowed.
+      if (restrictions.length === 0) return true;
+      return restrictions.some((rule) =>
+        rule.country_id === country.id && freshVerified(rule, now)
+      );
+    }).sort((a, b) => {
       const priority = (offer) => {
         const program = programById[offer.affiliate_program_id];
         const account = offer.affiliate_account_id ? accountById[offer.affiliate_account_id] : null;
