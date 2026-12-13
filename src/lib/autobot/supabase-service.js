@@ -107,7 +107,7 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
   const programIds = [...new Set(offers.map((offer) => offer.affiliate_program_id))];
   const accountIds = [...new Set(offers.map((offer) => offer.affiliate_account_id).filter(Boolean))];
 
-  const [priceHistory, programs, accounts, countryEvidence, imageEvidence, serviceAreas] = await Promise.all([
+  const [priceHistory, programs, accounts, countryEvidence, imageEvidence, serviceAreas, programTerms] = await Promise.all([
     offerIds.length
       ? fetchRows("price_history", client.from("price_history").select("*")
           .in("product_offer_id", offerIds).order("observed_at", { ascending: false }))
@@ -131,6 +131,10 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
       ? fetchRows("affiliate_program_service_areas", client.from("affiliate_program_service_areas").select("*")
           .in("affiliate_program_id", programIds))
       : Promise.resolve([]),
+    programIds.length
+      ? fetchRows("affiliate_program_terms", client.from("affiliate_program_terms").select("*")
+          .in("affiliate_program_id", programIds))
+      : Promise.resolve([]),
   ]);
 
   const now = Date.now();
@@ -141,6 +145,9 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
   const programById = Object.fromEntries(programs.map((row) => [row.id, row]));
   const accountById = Object.fromEntries(accounts.map((row) => [row.id, row]));
   const serviceAreasByProgram = groupBy(serviceAreas, "affiliate_program_id");
+  const termsByProgram = Object.fromEntries(
+    programTerms.map((row) => [row.affiliate_program_id, row])
+  );
 
   const sourceLatest = latestBy(sourceEvidence, (row) => `${row.product_id}|${row.affiliate_program_id}`);
   const countryLatest = latestBy(countryEvidence, (row) => `${row.product_offer_id}|${row.country_id}`);
@@ -158,10 +165,19 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
       // No recorded advertiser-country rules means unknown; existing verified
       // product-level country evidence remains mandatory. Once any rule exists,
       // only a current verified country row is allowed.
-      if (restrictions.length === 0) return true;
-      return restrictions.some((rule) =>
+      if (restrictions.length > 0 && !restrictions.some((rule) =>
         rule.country_id === country.id && freshVerified(rule, now)
-      );
+      )) return false;
+      const terms = termsByProgram[offer.affiliate_program_id];
+      if (terms && freshVerified({
+        verification_status: terms.verification_status,
+        verified_at: terms.reviewed_at,
+        expires_at: terms.expires_at,
+      }, now)) {
+        const allowedCountries = terms.terms_data?.serviceable_country_codes;
+        if (Array.isArray(allowedCountries) && !allowedCountries.includes(targetCountry)) return false;
+      }
+      return true;
     }).sort((a, b) => {
       const priority = (offer) => {
         const program = programById[offer.affiliate_program_id];
@@ -238,6 +254,21 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
         affiliateAccountActive: account?.status === "active",
         affiliateProgramActive: program?.is_active === true,
         network: String(program?.network ?? "").toLowerCase(),
+        programTerms: (() => {
+          const terms = termsByProgram[offer.affiliate_program_id];
+          const current = terms && terms.verification_status === "verified" &&
+            freshVerified({
+              verification_status: terms.verification_status,
+              verified_at: terms.reviewed_at,
+              expires_at: terms.expires_at,
+            }, now);
+          return current ? {
+            termsName: terms.terms_name,
+            sourceUrl: terms.source_url,
+            reviewedAt: terms.reviewed_at,
+            data: terms.terms_data,
+          } : null;
+        })(),
         priceHistory: mappedHistory,
       };
     });
@@ -323,6 +354,7 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
       affiliateLinkVerified: selectedOffer?.affiliateLinkVerified ?? false,
       affiliateAccountActive: selectedOffer?.affiliateAccountActive ?? false,
       affiliateProgramActive: selectedOffer?.affiliateProgramActive ?? false,
+      affiliateProgramTerms: selectedOffer?.programTerms ?? null,
     };
 
     const validation = validateProduct(validationProduct, targetCountry, { now });
