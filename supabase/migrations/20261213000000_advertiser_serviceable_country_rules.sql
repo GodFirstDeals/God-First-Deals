@@ -20,8 +20,7 @@ create table public.affiliate_program_service_areas (
   check (source_url is null or source_url ~* '^https?://'),
   check (
     (verification_status = 'verified' and source_url is not null
-      and verified_at is not null and verified_at <= now()
-      and (expires_at is null or expires_at > now()))
+      and verified_at is not null)
     or verification_status <> 'verified'
   )
 );
@@ -77,7 +76,7 @@ begin
        );
   end if;
 
-  return coalesce(new, old);
+  return null;
 end;
 $$;
 
