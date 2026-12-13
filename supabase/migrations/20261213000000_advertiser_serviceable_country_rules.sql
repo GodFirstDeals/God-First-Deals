@@ -58,9 +58,6 @@ begin
     select 1
     from public.affiliate_program_service_areas a
     where a.affiliate_program_id = v_program_id
-      and a.verification_status = 'verified'
-      and a.verified_at <= now()
-      and (a.expires_at is null or a.expires_at > now())
   ) then
     update public.product_offers o
        set is_active = false, updated_at = now()
@@ -96,9 +93,6 @@ begin
     select 1
     from public.affiliate_program_service_areas a
     where a.affiliate_program_id = new.affiliate_program_id
-      and a.verification_status = 'verified'
-      and a.verified_at <= now()
-      and (a.expires_at is null or a.expires_at > now())
   ) and not exists (
     select 1
     from public.affiliate_program_service_areas a
