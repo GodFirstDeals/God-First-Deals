@@ -162,21 +162,27 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
     const locale = translation?.locale ?? country.default_locale;
     const productOffers = [...(offersByProduct[product.id] ?? [])].filter((offer) => {
       const restrictions = serviceAreasByProgram[offer.affiliate_program_id] ?? [];
-      // No recorded advertiser-country rules means unknown; existing verified
-      // product-level country evidence remains mandatory. Once any rule exists,
-      // only a current verified country row is allowed.
+      const terms = termsByProgram[offer.affiliate_program_id];
+
+      // If advertiser terms are recorded, they must be current and explicitly
+      // state the serviceable countries. Missing, stale, or unknown geography
+      // fails closed rather than inheriting product-level country evidence.
+      if (terms) {
+        const termsCurrent = freshVerified({
+          verification_status: terms.verification_status,
+          verified_at: terms.reviewed_at,
+          expires_at: terms.expires_at,
+        }, now);
+        if (!termsCurrent) return false;
+        const allowedCountries = terms.terms_data?.serviceable_country_codes;
+        if (!Array.isArray(allowedCountries) || !allowedCountries.includes(targetCountry)) return false;
+      }
+
+      // Once advertiser service-area rows exist, only a current verified row
+      // for the visitor's selected country is allowed.
       if (restrictions.length > 0 && !restrictions.some((rule) =>
         rule.country_id === country.id && freshVerified(rule, now)
       )) return false;
-      const terms = termsByProgram[offer.affiliate_program_id];
-      if (terms && freshVerified({
-        verification_status: terms.verification_status,
-        verified_at: terms.reviewed_at,
-        expires_at: terms.expires_at,
-      }, now)) {
-        const allowedCountries = terms.terms_data?.serviceable_country_codes;
-        if (Array.isArray(allowedCountries) && !allowedCountries.includes(targetCountry)) return false;
-      }
       return true;
     }).sort((a, b) => {
       const priority = (offer) => {
