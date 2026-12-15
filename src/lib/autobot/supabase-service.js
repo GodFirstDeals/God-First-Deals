@@ -164,25 +164,30 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
       const restrictions = serviceAreasByProgram[offer.affiliate_program_id] ?? [];
       const terms = termsByProgram[offer.affiliate_program_id];
 
-      // If advertiser terms are recorded, they must be current and explicitly
-      // state the serviceable countries. Missing, stale, or unknown geography
-      // fails closed rather than inheriting product-level country evidence.
-      if (terms) {
-        const termsCurrent = freshVerified({
+      // Every offer must have current, sourced advertiser terms explicitly
+      // authorising the selected country. Missing terms fail closed.
+      const termsCurrent = terms &&
+        terms.verification_status === "verified" &&
+        freshVerified({
           verification_status: terms.verification_status,
           verified_at: terms.reviewed_at,
           expires_at: terms.expires_at,
-        }, now);
-        if (!termsCurrent) return false;
-        const allowedCountries = terms.terms_data?.serviceable_country_codes;
-        if (!Array.isArray(allowedCountries) || !allowedCountries.includes(targetCountry)) return false;
-      }
+        }, now) &&
+        validHttpUrl(terms.source_url);
+      const allowedCountries = terms?.terms_data?.serviceable_country_codes;
+      if (!termsCurrent || !Array.isArray(allowedCountries) || !allowedCountries.includes(targetCountry)) return false;
 
-      // Once advertiser service-area rows exist, only a current verified row
-      // for the visitor's selected country is allowed.
-      if (restrictions.length > 0 && !restrictions.some((rule) =>
-        rule.country_id === country.id && freshVerified(rule, now)
-      )) return false;
+      // Every offer also needs an explicit current service-area approval.
+      const areaApproved = restrictions.some((rule) =>
+        rule.country_id === country.id && freshVerified(rule, now) && validHttpUrl(rule.source_url)
+      );
+      if (!areaApproved) return false;
+
+      const startsAt = offer.starts_at ? Date.parse(offer.starts_at) : null;
+      const endsAt = offer.ends_at ? Date.parse(offer.ends_at) : null;
+      if (offer.availability !== "in_stock" ||
+          (startsAt !== null && (!Number.isFinite(startsAt) || startsAt > now)) ||
+          (endsAt !== null && (!Number.isFinite(endsAt) || endsAt <= now))) return false;
       return true;
     }).sort((a, b) => {
       const priority = (offer) => {
@@ -260,6 +265,11 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
         affiliateAccountActive: account?.status === "active",
         affiliateProgramActive: program?.is_active === true,
         network: String(program?.network ?? "").toLowerCase(),
+        serviceAreaApproved: (serviceAreasByProgram[offer.affiliate_program_id] ?? []).some((rule) =>
+          rule.country_id === country.id && freshVerified(rule, now) && validHttpUrl(rule.source_url)
+        ),
+        productMatchStatus: offer.product_match_status,
+        productMatchVerifiedAt: offer.product_match_verified_at,
         programTerms: (() => {
           const terms = termsByProgram[offer.affiliate_program_id];
           const current = terms && terms.verification_status === "verified" &&
@@ -269,9 +279,12 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
               expires_at: terms.expires_at,
             }, now);
           return current ? {
+            verified: true,
             termsName: terms.terms_name,
             sourceUrl: terms.source_url,
             reviewedAt: terms.reviewed_at,
+            expiresAt: terms.expires_at,
+            serviceableCountryCodes: terms.terms_data?.serviceable_country_codes ?? [],
             data: terms.terms_data,
           } : null;
         })(),
@@ -317,6 +330,10 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
 
     const validationProduct = {
       id: product.id,
+      sourceActive: product.source_active === true,
+      advertiserCountryApproved: selectedOffer?.serviceAreaApproved === true,
+      productMatchStatus: selectedOffer?.productMatchStatus ?? null,
+      productMatchVerifiedAt: selectedOffer?.productMatchVerifiedAt ?? null,
       slug: product.slug,
       name: translation?.name ?? product.slug,
       description,
@@ -365,6 +382,10 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
 
     const validation = validateProduct(validationProduct, targetCountry, { now });
     const limitations = [];
+    if (!selectedOffer?.programTerms) limitations.push("No current verified advertiser terms authorising this country.");
+    if (!selectedOffer?.serviceAreaApproved) limitations.push("No current verified advertiser service-area approval for this country.");
+    if (!product.source_active) limitations.push("The marketplace product source is not marked active.");
+    if (selectedOffer?.network === "jumia" && selectedOffer?.productMatchStatus !== "matched") limitations.push("The Jumia product identity has not been verified as a match.");
     if (!sourceVerified) limitations.push("No current verified seller/product evidence for the selected affiliate program.");
     if (!descriptionVerified) limitations.push("No current description evidence matching the selected translation.");
     if (!selectedOffer?.taxImportVerified) limitations.push("No current verified country stock, delivery, tax and import evidence.");
