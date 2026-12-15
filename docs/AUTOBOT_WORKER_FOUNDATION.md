@@ -20,3 +20,14 @@
 The function accepts POST JSON \`{"jobType":"sourcing"}\` or \`{"jobType":"price_refresh"}\` and requires the \`x-autobot-secret\` header. Configure \`AUTOBOT_CRON_SECRET\` in Edge Function secrets first. Calls without it fail closed.
 
 Do not enable either schedule while no provider is authorised. A run that lacks a usable connector must be recorded as blocked, not counted as successful.
+
+
+## Scheduler secret setup (owner action)
+The Edge Function is deployed with its own shared-secret check. Before GitHub Actions can call it:
+1. Generate a long random secret locally (at least 32 random bytes). Do not paste it into chat or commit it.
+2. In Supabase Dashboard, open Project Settings / Edge Functions / Secrets (or the Edge Function secrets panel) and add \`AUTOBOT_CRON_SECRET\` with that value.
+3. In GitHub, open this repository's Settings / Secrets and variables / Actions / New repository secret. Create \`AUTOBOT_CRON_SECRET\` with the exact same value.
+4. The schedule workflow runs from the repository's **default branch** after this feature branch is reviewed and merged. It checks the 6-hour price-refresh schedule and the 12-hour sourcing boundary.
+5. Keep database schedule rows disabled until at least one approved connector has an implemented provider adapter, tested credentials and source evidence. Do not enable schedules just to see green workflow runs.
+
+The service-role key is read only inside the Edge Function runtime and must never be added to GitHub secrets, frontend variables, or source files.
