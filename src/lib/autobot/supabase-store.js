@@ -29,7 +29,7 @@ export function createSupabaseAutobotStore({
     },
 
     async stageDraft({
-      runId, candidate, affiliate, validation, provider, programId, accountId, idempotencyKey,
+      runId, connectorId, candidate, affiliate, validation, provider, programId, accountId, idempotencyKey,
     }) {
       const { data: existing, error: lookupError } = await db.from("autobot_candidate_staging")
         .select("id").eq("idempotency_key", idempotencyKey).maybeSingle();
@@ -37,6 +37,7 @@ export function createSupabaseAutobotStore({
 
       const row = {
         run_id: runId,
+        connector_id: connectorId ?? null,
         provider_name: provider,
         program_id: programId,
         account_id: accountId,
