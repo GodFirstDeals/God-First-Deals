@@ -82,3 +82,13 @@ test("store rejects malformed staging import requests before RPC", async () => {
     /structured catalogue payload is required/
   );
 });
+
+
+test("publication log uses an action allowed by the existing database constraint", () => {
+  const fix = readFileSync(
+    new URL("../supabase/migrations/20261215221648_autobot_importer_publishing_log_action_fix.sql", import.meta.url),
+    "utf8"
+  );
+  assert.match(fix, /'published'/);
+  assert.doesNotMatch(fix, /'autobot_published'/);
+});
