@@ -31,3 +31,18 @@ The Edge Function is deployed with its own shared-secret check. Before GitHub Ac
 5. Keep database schedule rows disabled until at least one approved connector has an implemented provider adapter, tested credentials and source evidence. Do not enable schedules just to see green workflow runs.
 
 The service-role key is read only inside the Edge Function runtime and must never be added to GitHub secrets, frontend variables, or source files.
+
+## Independent publication guard (added 2026-12-15)
+A database `BEFORE UPDATE` trigger now independently blocks a product status transition to `published` unless at least one active country offer passes the additional freshness checks. It is separate from the admin publication RPC and cannot be bypassed by an earlier application-level eligibility result.
+
+The guard requires:
+- Current advertiser programme terms and destination service-area evidence (reviewed/verified within 90 days).
+- Current seller/product source evidence (observed within 30 days), rating at least 4.0, 50+ reviews, seller rating at least 85%, and at least six months of seller history.
+- A recognised Jumia or AliExpress seller badge; other networks must explicitly document whether badge checking is available.
+- A currently active affiliate account and HTTPS affiliate tracking link validated within 24 hours with a successful HTTP status.
+- Jumia product identity match evidence within 30 days.
+- Country stock/delivery/tax/import evidence within 24 hours.
+- Current verified price within six hours.
+- At least one current authorised/relevant image and a destination-locale description whose evidence matches its content (both within 90 days).
+
+These maximum-age windows are additional fail-closed safeguards. They do not override shorter source expiry timestamps. The existing country catalogue RPC continues to select offers for the visitor's selected country. Automatic publication and scheduled sourcing remain disabled until real approved provider connections and end-to-end tests exist.
