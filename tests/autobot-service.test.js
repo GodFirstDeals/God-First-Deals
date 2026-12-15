@@ -172,3 +172,21 @@ test("Supabase service fails closed when badge capability is unknown on a badge-
   assert.equal(result.approvedForReview, 0);
   assert.ok(result.results[0].validation.failures.some((item) => item.gate === "trust_badge"));
 });
+
+test("Supabase service fails closed when advertiser terms are missing", async () => {
+  const tables = evidenceTables();
+  tables.affiliate_program_terms = [];
+  const result = await validateDraftProductsForCountry("NG", mockClient(tables));
+  assert.equal(result.approvedForReview, 0);
+  assert.equal(result.heldOrRejected, 1);
+  assert.ok(result.results[0].validation.failures.some((item) => item.gate === "affiliate_program_terms"));
+});
+
+test("Supabase service fails closed when advertiser service-area approval is missing", async () => {
+  const tables = evidenceTables();
+  tables.affiliate_program_service_areas = [];
+  const result = await validateDraftProductsForCountry("NG", mockClient(tables));
+  assert.equal(result.approvedForReview, 0);
+  assert.equal(result.heldOrRejected, 1);
+  assert.ok(result.results[0].validation.failures.some((item) => item.gate === "advertiser_country_approval"));
+});
