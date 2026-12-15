@@ -32,9 +32,10 @@ export function createSupabaseAutobotStore({
       runId, connectorId, candidate, affiliate, validation, provider, programId, accountId, idempotencyKey,
     }) {
       const { data: existing, error: lookupError } = await db.from("autobot_candidate_staging")
-        .select("id").eq("idempotency_key", idempotencyKey).maybeSingle();
+        .select("id,stage_status").eq("idempotency_key", idempotencyKey).maybeSingle();
       if (lookupError) throw new Error("Could not check candidate idempotency: " + lookupError.message);
 
+      const now = new Date().toISOString();
       const row = {
         run_id: runId,
         connector_id: connectorId ?? null,
@@ -47,12 +48,34 @@ export function createSupabaseAutobotStore({
         affiliate_data: affiliate,
         validation_result: validation,
         stage_status: validation?.eligible === true ? "draft" : "held",
-        last_seen_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        last_seen_at: now,
+        updated_at: now,
       };
-      const { error } = await db.from("autobot_candidate_staging").upsert(row, { onConflict: "idempotency_key" });
+
+      if (existing) {
+        // Never let a repeated feed overwrite a candidate already claimed,
+        // completed, failed, or explicitly rejected.
+        if (!["draft", "held"].includes(existing.stage_status)) {
+          const { error } = await db.from("autobot_candidate_staging")
+            .update({ last_seen_at: now, updated_at: now })
+            .eq("id", existing.id);
+          if (error) throw new Error("Could not update candidate last-seen time: " + error.message);
+          return { skipped: true, reason: "Candidate is already " + existing.stage_status };
+        }
+
+        const { data, error } = await db.from("autobot_candidate_staging")
+          .update(row)
+          .eq("id", existing.id)
+          .in("stage_status", ["draft", "held"])
+          .select("id")
+          .maybeSingle();
+        if (error) throw new Error("Could not update staged marketplace candidate: " + error.message);
+        return data ? { updated: true } : { skipped: true, reason: "Candidate state changed during update" };
+      }
+
+      const { error } = await db.from("autobot_candidate_staging").insert(row);
       if (error) throw new Error("Could not stage marketplace candidate: " + error.message);
-      return existing ? { updated: true } : { created: true };
+      return { created: true };
     },
 
     async finishJob(runId, report) {
