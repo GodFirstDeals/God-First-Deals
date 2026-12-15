@@ -76,3 +76,13 @@ The RPC is executable by \`service_role\` only; \`anon\` and \`authenticated\` c
 The current importer intentionally supports one new product and one destination-country offer per staging record. If that marketplace product already exists, the candidate is held; a separate, verified country-offer extension path is required before adding additional countries to an existing product.
 
 The database function and the store's RPC wrapper are implemented, but the deployed Edge Function does not yet build the verified evidence payload or call this RPC. It remains a prepared import path, not an active publication pipeline. Automatic publication and both schedules remain disabled until the evidence-pack builder, worker orchestration, real approved marketplace connector, and full live end-to-end tests are complete.
+
+
+## Evidence-pack builder and staged import orchestration (added 2026-12-15)
+- \`src/lib/autobot/catalogue-payload.js\` converts a candidate plus independently supplied evidence into the exact database importer payload. It rejects unverified or mismatched seller metrics, unsupported seller badges, stale affiliate-link checks, unverified destination delivery/tax/import information, unlicensed or irrelevant images, missing locale-specific descriptions, and price histories that do not match the newest current offer.
+- The builder computes the description MD5 used by the database evidence comparison. Historical price evidence may have expired after its observation, but it must have been valid at observation; the current price must still be fresh and unexpired.
+- \`src/lib/autobot/catalogue-import-cycle.js\` claims staged candidates, asks an injected evidence-pack builder for independently verified evidence, resolves the active destination-country currency/locale, and calls the atomic importer.
+- The orchestration has an explicit \`publicationEnabled\` switch that defaults to \`false\`. With the default, it does not claim candidates or publish anything. If evidence building fails after a candidate is claimed, the worker records a held reason rather than publishing.
+- The store now provides service-role RPC access for candidate claiming and importing, safe hold updates, and active-country lookup.
+
+The evidence-pack builder is an interface, not a marketplace verifier. A provider-specific evidence service still has to obtain and verify the source data through approved marketplace access and other reliable sources. The deployed Edge Function does not yet call this orchestration. Do not enable it until the provider evidence service and end-to-end tests are in place.
