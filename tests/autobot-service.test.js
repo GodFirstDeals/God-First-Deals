@@ -56,13 +56,14 @@ function evidenceTables(accountStatus = "active") {
   };
   return {
     countries: [{ id: "country-1", code: "NG", default_locale: "en", is_active: true }],
-    products: [{ id: "product-1", slug: "sample-product", status: "draft" }],
+    products: [{ id: "product-1", slug: "sample-product", status: "draft", source_active: true }],
     product_offers: [{
       id: "offer-1", product_id: "product-1", country_id: "country-1",
       affiliate_program_id: "program-1", affiliate_account_id: "account-1",
       affiliate_url: "https://affiliate.example/track", link_validation_status: "valid",
       link_validated_at: verifiedAt, price: 80, list_price: 90,
       currency_code: "NGN", availability: "in_stock", is_active: true,
+      product_match_status: "matched", product_match_verified_at: verifiedAt,
     }],
     product_images: [{
       id: "image-1", product_id: "product-1",
@@ -75,6 +76,22 @@ function evidenceTables(accountStatus = "active") {
     }],
     affiliate_programs: [{ id: "program-1", network: "jumia", is_active: true }],
     affiliate_accounts: [{ id: "account-1", status: accountStatus }],
+    affiliate_program_terms: [{
+      affiliate_program_id: "program-1",
+      verification_status: "verified",
+      source_url: "https://market.example/affiliate-terms",
+      reviewed_at: verifiedAt,
+      expires_at: null,
+      terms_data: { serviceable_country_codes: ["NG"] },
+    }],
+    affiliate_program_service_areas: [{
+      affiliate_program_id: "program-1",
+      country_id: "country-1",
+      verification_status: "verified",
+      source_url: "https://market.example/service-area",
+      verified_at: verifiedAt,
+      expires_at: null,
+    }],
     product_source_evidence: [{
       ...common, product_id: "product-1", affiliate_program_id: "program-1",
       rating: 4.6, review_count: 120, seller_positive_rating: 95,
