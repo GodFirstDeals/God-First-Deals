@@ -33,6 +33,7 @@ export async function runSourcingCycle({
   let recordsCreated = 0;
   let recordsUpdated = 0;
   let recordsFailed = 0;
+  let eligibleCount = 0;
   const held = [];
 
   try {
@@ -44,7 +45,12 @@ export async function runSourcingCycle({
           throw new Error("Candidate has no stable marketplace product identifier.");
         }
         const affiliate = await provider.validateAffiliateLink(candidate);
+        if (affiliate?.valid !== true || typeof affiliate.url !== "string" ||
+            !/^https:\/\//i.test(affiliate.url)) {
+          throw new Error("An approved, validated affiliate tracking URL is required before staging.");
+        }
         const validation = await validateCandidate(candidate, affiliate, { now, provider });
+        if (validation?.eligible === true) eligibleCount += 1;
         const staged = await store.stageDraft({
           candidate,
           affiliate,
@@ -74,7 +80,6 @@ export async function runSourcingCycle({
       }
     }
 
-    const eligibleCount = Math.max(0, recordsCreated + recordsUpdated - held.length);
     const report = {
       jobId: job.id,
       jobType: "sourcing",
@@ -128,7 +133,9 @@ export async function runPriceRefresh({ provider, store, offers, now = new Date(
           Number(observation.price) <= 0 ||
           observation.currency !== offer.currency ||
           typeof observation.evidenceUrl !== "string" ||
-          !/^https?:\/\//i.test(observation.evidenceUrl)) {
+          !/^https?:\/\//i.test(observation.evidenceUrl) ||
+          !Number.isFinite(Date.parse(observation.observedAt ?? now)) ||
+          Date.parse(observation.observedAt ?? now) > Date.parse(now)) {
         throw new Error("Price observation lacks current verified price, currency or source evidence.");
       }
       await store.appendPriceObservation({
