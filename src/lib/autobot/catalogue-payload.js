@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 const MAX_AGE = Object.freeze({
   affiliateLink: 24 * 60 * 60 * 1000,
   productSource: 30 * 24 * 60 * 60 * 1000,
@@ -48,6 +50,16 @@ function expiry(value, label, now) {
   if (value === null || value === undefined || value === "") return null;
   const parsed = Date.parse(value);
   if (!Number.isFinite(parsed) || parsed <= now) throw new Error(label + " has expired.");
+  return new Date(parsed).toISOString();
+}
+
+function historicalExpiry(value, observedAt, label) {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Date.parse(value);
+  const observed = Date.parse(observedAt);
+  if (!Number.isFinite(parsed) || parsed <= observed) {
+    throw new Error(label + " must expire after its observation time.");
+  }
   return new Date(parsed).toISOString();
 }
 
@@ -112,6 +124,12 @@ export function buildAutobotCataloguePayload({
   const productObserved = timestamp(productEvidence.observedAt, "Product evidence observation", now, MAX_AGE.productSource);
   const productVerified = verifiedAt(productObserved, productEvidence.verifiedAt, "Product evidence verification time", now);
   const productExpiry = expiry(productEvidence.expiresAt, "Product evidence", now);
+  if (Date.parse(productObserved) !== Date.parse(candidate.sourceEvidence?.observedAt ?? "")) {
+    throw new Error("Product evidence observation does not match the staged source observation.");
+  }
+  if (https(productEvidence.sourceUrl, "Product evidence source URL") !== sourceUrl) {
+    throw new Error("Verified product evidence source does not match the staged marketplace feed.");
+  }
   const seller = candidate.seller ?? {};
   if (!sameNumber(productEvidence.rating, seller.rating) ||
       !sameNumber(productEvidence.reviewCount, seller.reviewCount) ||
@@ -128,8 +146,9 @@ export function buildAutobotCataloguePayload({
   }
   const badges = Array.isArray(productEvidence.sellerBadges) ? productEvidence.sellerBadges.map(String) : [];
   const candidateBadges = Array.isArray(seller.badges) ? seller.badges.map(String) : [];
-  if (badges.join("|") !== candidateBadges.join("|")) {
-    throw new Error("Verified seller badges do not match the marketplace candidate.");
+  if (badges.join("|") !== candidateBadges.join("|") ||
+      productEvidence.badgeCheckAvailable !== seller.badgeCheckAvailable) {
+    throw new Error("Verified seller badges or badge-check availability do not match the marketplace candidate.");
   }
   const network = String(candidate.network || candidate.source || "").toLowerCase();
   const acceptedBadges = REQUIRED_BADGES[network] ?? [];
@@ -205,7 +224,7 @@ export function buildAutobotCataloguePayload({
       verification_status: "verified",
       evidence_url: https(item.evidenceUrl, "Price evidence URL"),
       verified_at: verified,
-      expires_at: expiry(item.expiresAt, "Price evidence", now),
+      expires_at: historicalExpiry(item.expiresAt, new Date(observedAt).toISOString(), "Price evidence"),
     };
   }).sort((a, b) => Date.parse(a.observed_at) - Date.parse(b.observed_at));
   const latestPrice = normalisedHistory.at(-1);
@@ -294,7 +313,7 @@ export function buildAutobotCataloguePayload({
       source_url: descriptionUrl,
       source_record_id: description.sourceRecordId ?? externalProductId,
       verified_claims: Array.isArray(description.verifiedClaims) ? description.verifiedClaims : [],
-      description_hash: null,
+      description_hash: createHash("md5").update(descriptionText, "utf8").digest("hex"),
       verification_status: "verified",
       observed_at: descriptionObserved,
       verified_at: descriptionVerified,
