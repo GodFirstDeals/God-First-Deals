@@ -66,7 +66,6 @@ export function createJumiaFeedProvider(config) {
           countryCode: item.countryCode,
           // Parser output deliberately remains unverified until independent
           // evidence checks in the server-side validation pipeline.
-          sourceActive: true,
         };
       }
     },
