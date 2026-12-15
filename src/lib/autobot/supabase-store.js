@@ -99,6 +99,21 @@ export function createSupabaseAutobotStore({
       if (error) throw new Error("Could not finish autobot run: " + error.message);
     },
 
+    async importStagedCandidate({ stagingId, payload }) {
+      if (typeof stagingId !== "string" || !stagingId.trim()) {
+        throw new Error("A staging candidate ID is required.");
+      }
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        throw new Error("A structured catalogue payload is required.");
+      }
+      const { data, error } = await db.rpc("import_autobot_staged_candidate", {
+        p_staging_id: stagingId,
+        p_payload: payload,
+      });
+      if (error) throw new Error("Atomic catalogue import failed: " + error.message);
+      return data;
+    },
+
     async appendPriceObservation({ offerId, price, currency, observedAt, evidenceUrl, verificationStatus }) {
       const { error } = await db.from("price_history").insert({
         product_offer_id: offerId,
