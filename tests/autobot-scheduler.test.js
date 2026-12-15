@@ -23,7 +23,11 @@ function makeProvider(overrides = {}) {
 }
 
 function makeStore() {
-  const state = { drafts: [], prices: [], jobs: [] };
+  const state = {
+    /** @type {Array<Record<string, any>>} */ drafts: [],
+    /** @type {Array<Record<string, any>>} */ prices: [],
+    /** @type {Array<Record<string, any>>} */ jobs: [],
+  };
   return {
     state,
     async beginJob(job) { const result = { id: "job-1", ...job }; state.jobs.push(result); return result; },
