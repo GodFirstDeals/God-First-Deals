@@ -1,3 +1,4 @@
+// @ts-nocheck
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runStagedCatalogueImportCycle } from "../src/lib/autobot/catalogue-import-cycle.js";
