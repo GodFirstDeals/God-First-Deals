@@ -63,6 +63,12 @@ export function validateProduct(product, targetCountry, options = {}) {
   const now = Number.isFinite(options.now) ? options.now : Date.now();
 
   checks.push(check(
+    "source_active",
+    product.sourceActive === true,
+    "The marketplace product source must be confirmed active."
+  ));
+
+  checks.push(check(
     "product_rating",
     Number.isFinite(product.rating) && product.rating >= 4,
     "Verified product rating of at least 4.0 required."
@@ -110,6 +116,38 @@ export function validateProduct(product, targetCountry, options = {}) {
     acceptedBadges.length > 0
       ? "A recognised badge must be verified for this badge-enabled marketplace."
       : "Badge availability must be explicitly verified; an unavailable badge check must be documented by the source."
+  ));
+
+  const terms = product.affiliateProgramTerms;
+  const termsReviewedAt = Date.parse(terms?.reviewedAt || "");
+  const termsExpiresAt = terms?.expiresAt ? Date.parse(terms.expiresAt) : null;
+  const termsPassed = terms?.verified === true &&
+    validUrl(terms.sourceUrl) &&
+    Number.isFinite(termsReviewedAt) &&
+    termsReviewedAt <= now &&
+    (termsExpiresAt === null || (Number.isFinite(termsExpiresAt) && termsExpiresAt > now)) &&
+    Array.isArray(terms.serviceableCountryCodes) &&
+    terms.serviceableCountryCodes.includes(String(targetCountry || "").toUpperCase());
+  checks.push(check(
+    "affiliate_program_terms",
+    termsPassed,
+    "Current verified advertiser terms must explicitly authorise the selected destination country."
+  ));
+
+  checks.push(check(
+    "advertiser_country_approval",
+    product.advertiserCountryApproved === true,
+    "A current verified advertiser service-area approval is required for this country."
+  ));
+
+  const productMatchPassed = network !== "jumia" ||
+    (product.productMatchStatus === "matched" &&
+      Number.isFinite(Date.parse(product.productMatchVerifiedAt || "")) &&
+      Date.parse(product.productMatchVerifiedAt) <= now);
+  checks.push(check(
+    "product_identity_match",
+    productMatchPassed,
+    "Jumia offers must have a verified matching marketplace product identity."
   ));
 
   const allHistory = Array.isArray(product.priceHistory) ? product.priceHistory : [];
