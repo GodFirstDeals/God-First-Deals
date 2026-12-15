@@ -34,7 +34,9 @@ export async function runStagedCatalogueImportCycle({
     };
   }
 
+  /** @type {Array<Record<string, any>>} */
   const claimed = await store.claimStagedCandidates(limit);
+  /** @type {Array<Record<string, any>>} */
   const results = [];
 
   for (const stage of claimed) {
