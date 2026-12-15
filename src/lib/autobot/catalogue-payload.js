@@ -82,7 +82,7 @@ export function buildAutobotCataloguePayload({
   affiliate,
   evidence,
   destinationCountry,
-  slug,
+  slug = undefined,
   now = Date.now(),
 }) {
   if (!candidate || typeof candidate !== "object") throw new Error("Marketplace candidate is required.");
