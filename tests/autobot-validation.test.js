@@ -15,6 +15,17 @@ import {
 /** @returns {any} */
 function validProduct() {
   return {
+    sourceActive: true,
+    advertiserCountryApproved: true,
+    affiliateProgramTerms: {
+      verified: true,
+      sourceUrl: "https://shop.example/affiliate-terms",
+      reviewedAt: verifiedEvidenceAt,
+      expiresAt: null,
+      serviceableCountryCodes: ["NG"],
+    },
+    productMatchStatus: "matched",
+    productMatchVerifiedAt: verifiedEvidenceAt,
     network: "jumia",
 
     rating: 4.5,
