@@ -46,3 +46,15 @@ The guard requires:
 - At least one current authorised/relevant image and a destination-locale description whose evidence matches its content (both within 90 days).
 
 These maximum-age windows are additional fail-closed safeguards. They do not override shorter source expiry timestamps. The existing country catalogue RPC continues to select offers for the visitor's selected country. Automatic publication and scheduled sourcing remain disabled until real approved provider connections and end-to-end tests exist.
+
+
+## Private staging lifecycle (added 2026-12-15)
+The staging table now supports \`draft\`, \`held\`, \`rejected\`, \`processing\`, \`published\`, and \`failed\` states. It records the linked product, processing lease, attempt count, completion timestamp, and failure reason.
+
+- \`claim_autobot_staging_batch(limit)\` is executable only by the Supabase \`service_role\`. It atomically claims eligible drafts using row locks with \`SKIP LOCKED\`; a worker cannot claim the same row concurrently.
+- Claims are limited to 1–25 candidates. Expired 20-minute leases return to the queue and candidates are failed after three attempts.
+- \`complete_autobot_staging_candidate\` only marks a candidate published when its linked product is already published and has matching verified source identity evidence for the staged affiliate programme and external product ID.
+- Authenticated and anonymous clients cannot execute either function.
+- Repeated marketplace feeds cannot reset a candidate already processing, published, failed, or rejected. Idempotency keys are scoped by provider, affiliate programme, affiliate account, and external product ID.
+
+This is the secure queue and outcome layer, not yet a complete staging-to-catalogue importer. The next implementation must map provider payloads into the product/offer/evidence tables and invoke the existing publication checks inside a transaction. Do not enable auto-publication or schedules until that end-to-end path is implemented and tested against a real approved source.
