@@ -99,6 +99,52 @@ export function createSupabaseAutobotStore({
       if (error) throw new Error("Could not finish autobot run: " + error.message);
     },
 
+    async claimStagedCandidates(limit = 10) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 25) {
+        throw new Error("Staging claim limit must be an integer between 1 and 25.");
+      }
+      const { data, error } = await db.rpc("claim_autobot_staging_batch", {
+        p_limit: limit,
+      });
+      if (error) throw new Error("Could not claim staged candidates: " + error.message);
+      return data ?? [];
+    },
+
+    async holdStagedCandidate({ stagingId, reason }) {
+      if (typeof stagingId !== "string" || !stagingId.trim()) {
+        throw new Error("A staging candidate ID is required.");
+      }
+      const message = String(reason || "Evidence pack is incomplete.").slice(0, 2000);
+      const { data, error } = await db.from("autobot_candidate_staging")
+        .update({
+          stage_status: "held",
+          failure_reason: message,
+          processed_at: new Date().toISOString(),
+          processing_started_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", stagingId)
+        .eq("stage_status", "processing")
+        .select("id")
+        .maybeSingle();
+      if (error) throw new Error("Could not hold staged candidate: " + error.message);
+      if (!data) throw new Error("Staged candidate was no longer in the processing state.");
+      return { held: true, stagingId };
+    },
+
+    async getDestinationCountry(countryCode) {
+      const code = String(countryCode || "").toUpperCase();
+      if (!/^[A-Z]{2}$/.test(code)) throw new Error("A valid destination country code is required.");
+      const { data, error } = await db.from("countries")
+        .select("code,currency_code,default_locale")
+        .eq("code", code)
+        .eq("is_active", true)
+        .maybeSingle();
+      if (error) throw new Error("Could not load destination country: " + error.message);
+      if (!data) throw new Error("Destination country is not active or is not configured.");
+      return { code: data.code, currency: data.currency_code, locale: data.default_locale };
+    },
+
     async importStagedCandidate({ stagingId, payload }) {
       if (typeof stagingId !== "string" || !stagingId.trim()) {
         throw new Error("A staging candidate ID is required.");
