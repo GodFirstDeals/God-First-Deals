@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { runStagedCatalogueImportCycle } from "../src/lib/autobot/catalogue-import-cycle.js";
 
 function mockStore(overrides = {}) {
+  /** @type {{ claim: number, country: number, import: number, hold: Array<Record<string, any>> }} */
   const calls = { claim: 0, country: 0, import: 0, hold: [] };
   return {
     calls,
