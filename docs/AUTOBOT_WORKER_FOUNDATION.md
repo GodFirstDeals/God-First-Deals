@@ -58,3 +58,21 @@ The staging table now supports \`draft\`, \`held\`, \`rejected\`, \`processing\`
 - Repeated marketplace feeds cannot reset a candidate already processing, published, failed, or rejected. Idempotency keys are scoped by provider, affiliate programme, affiliate account, and external product ID.
 
 This is the secure queue and outcome layer, not yet a complete staging-to-catalogue importer. The next implementation must map provider payloads into the product/offer/evidence tables and invoke the existing publication checks inside a transaction. Do not enable auto-publication or schedules until that end-to-end path is implemented and tested against a real approved source.
+
+
+## Atomic staging-to-catalogue import (added 2026-12-15)
+The private worker now has a service-role-only database RPC, \`import_autobot_staged_candidate(staging_id, payload)\`, which performs the following in one transaction:
+
+1. Locks the staged candidate and confirms it is in the worker's \`processing\` state and passed the application eligibility result.
+2. Confirms the connector is enabled, approved, uses an authorised API/feed mode, and matches the staged provider, affiliate programme and account.
+3. Confirms the affiliate programme/account are active and the destination country is active, covered by current verified programme terms, and covered by current verified advertiser service-area evidence.
+4. Checks the product and seller thresholds, seller badge requirements, affiliate link validation, country stock/delivery/tax/import evidence, destination-locale description evidence, image authorisation/attribution, and current plus historical price evidence.
+5. Creates the product, translation, country offer, seller evidence, country evidence, price history, images and image/description evidence.
+6. Changes the product to published only after all records exist. The independent database publication trigger runs as part of that update. Any failure rolls back the catalogue writes and leaves the staged candidate held with a reason.
+7. Marks the staging record published only after the database trigger accepts the product.
+
+The RPC is executable by \`service_role\` only; \`anon\` and \`authenticated\` cannot execute it. A repeated call for an already-published staging row returns its existing product ID. Duplicate marketplace identities are held rather than creating duplicate products.
+
+The current importer intentionally supports one new product and one destination-country offer per staging record. If that marketplace product already exists, the candidate is held; a separate, verified country-offer extension path is required before adding additional countries to an existing product.
+
+The database function and the store's RPC wrapper are implemented, but the deployed Edge Function does not yet build the verified evidence payload or call this RPC. It remains a prepared import path, not an active publication pipeline. Automatic publication and both schedules remain disabled until the evidence-pack builder, worker orchestration, real approved marketplace connector, and full live end-to-end tests are complete.
