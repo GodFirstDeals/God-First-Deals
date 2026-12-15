@@ -6,6 +6,7 @@ function required(value, label) {
   return value;
 }
 
+/** @param {{ url?: string, serviceRoleKey?: string, client?: any }} options */
 export function createSupabaseAutobotStore({
   url = process.env.PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL,
   serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY,
