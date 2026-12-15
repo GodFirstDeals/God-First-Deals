@@ -59,7 +59,7 @@ export async function runSourcingCycle({
           provider: provider.name,
           programId: provider.programId,
           accountId: provider.accountId,
-          idempotencyKey: provider.name + ":" + candidate.externalProductId,
+          idempotencyKey: [provider.name, provider.programId, provider.accountId, candidate.externalProductId].join(":"),
           status: "draft",
           publish: false,
           observedAt: now,
