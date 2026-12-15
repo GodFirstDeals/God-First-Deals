@@ -1,0 +1,2 @@
+-- Require active source, in-stock current offer windows, and matched Jumia product identity.
+-- This migration updates the publication and catalogue functions using safe replacements.
