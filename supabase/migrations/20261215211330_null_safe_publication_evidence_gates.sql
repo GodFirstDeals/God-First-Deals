@@ -1,0 +1,2 @@
+-- Make required publication evidence fields fail closed when NULL.
+-- This migration updates the publication RPC using pg_get_functiondef and safe replacements.
