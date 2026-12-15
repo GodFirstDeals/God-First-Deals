@@ -1,0 +1,61 @@
+name: God First Deals autobot schedule
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: god-first-deals-autobot-schedule
+  cancel-in-progress: false
+
+jobs:
+  scheduled-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check required secret
+        env:
+          AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
+        run: |
+          if [ -z "$AUTOBOT_CRON_SECRET" ]; then
+            echo "::warning::AUTOBOT_CRON_SECRET is not configured. No worker request was sent."
+          else
+            echo "Scheduler secret is present."
+          fi
+      - name: Invoke six-hour price refresh preflight
+        env:
+          AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
+        run: |
+          if [ -z "$AUTOBOT_CRON_SECRET" ]; then
+            echo "Skipped: AUTOBOT_CRON_SECRET is not configured."
+            exit 0
+          fi
+          curl --silent --show-error --include \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" \
+            --data '{"jobType":"price_refresh"}' \
+            "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker"
+      - name: Invoke twelve-hour sourcing preflight
+        env:
+          AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
+        run: |
+          if [ -z "$AUTOBOT_CRON_SECRET" ]; then
+            echo "Skipped: AUTOBOT_CRON_SECRET is not configured."
+            exit 0
+          fi
+          HOUR="$(date -u +%H)"
+          if [ "$HOUR" != "00" ] && [ "$HOUR" != "12" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+            echo "Not a 12-hour sourcing boundary; skipped."
+            exit 0
+          fi
+          curl --silent --show-error --include \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" \
+            --data '{"jobType":"sourcing"}' \
+            "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker"
