@@ -244,3 +244,33 @@ test("holds country price and currency mismatches", () => {
   product.countryOffers[0].currency = "USD";
   expectFailure(product, "market_price");
 });
+
+test("holds a product when advertiser terms are missing", () => {
+  const product = validProduct();
+  product.affiliateProgramTerms = null;
+  expectFailure(product, "affiliate_program_terms");
+});
+
+test("holds a product when advertiser terms exclude the destination country", () => {
+  const product = validProduct();
+  product.affiliateProgramTerms.serviceableCountryCodes = ["US"];
+  expectFailure(product, "affiliate_program_terms");
+});
+
+test("holds a product without verified advertiser service-area approval", () => {
+  const product = validProduct();
+  product.advertiserCountryApproved = false;
+  expectFailure(product, "advertiser_country_approval");
+});
+
+test("holds a product whose source is not active", () => {
+  const product = validProduct();
+  product.sourceActive = false;
+  expectFailure(product, "source_active");
+});
+
+test("holds Jumia products without a verified identity match", () => {
+  const product = validProduct();
+  product.productMatchStatus = "unverified";
+  expectFailure(product, "product_identity_match");
+});
