@@ -5,6 +5,7 @@ export async function runStagedCatalogueImportCycle({
   buildEvidencePack,
   limit = 10,
   now = new Date().toISOString(),
+  publicationEnabled = false,
 }) {
   if (!store ||
       typeof store.claimStagedCandidates !== "function" ||
@@ -21,6 +22,17 @@ export async function runStagedCatalogueImportCycle({
   }
   const nowMs = Date.parse(now);
   if (!Number.isFinite(nowMs)) throw new Error("Import cycle time must be a valid date.");
+  if (publicationEnabled !== true) {
+    return {
+      status: "disabled",
+      claimed: 0,
+      published: 0,
+      held: 0,
+      results: [],
+      publicationPerformed: false,
+      completedAt: new Date(nowMs).toISOString(),
+    };
+  }
 
   const claimed = await store.claimStagedCandidates(limit);
   const results = [];
@@ -71,7 +83,7 @@ export async function runStagedCatalogueImportCycle({
     held: results.filter((item) => item.status === "held").length,
     failedToRecordHold: results.filter((item) => item.status === "lease_recovery_required").length,
     results,
-    publicationEnabled: false,
+    publicationPerformed: results.some((item) => item.status === "published"),
     completedAt: new Date(nowMs).toISOString(),
   };
 }
