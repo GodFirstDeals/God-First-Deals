@@ -1,0 +1,2 @@
+-- Require verified advertiser terms and service-area approval in both the final publication RPC and public catalogue.
+-- See the migration file on feature/supabase-integration for the full idempotent SQL.
