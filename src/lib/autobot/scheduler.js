@@ -52,6 +52,7 @@ export async function runSourcingCycle({
         const validation = await validateCandidate(candidate, affiliate, { now, provider });
         if (validation?.eligible === true) eligibleCount += 1;
         const staged = await store.stageDraft({
+          runId: job.id,
           candidate,
           affiliate,
           validation,
