@@ -107,7 +107,7 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
   const programIds = [...new Set(offers.map((offer) => offer.affiliate_program_id))];
   const accountIds = [...new Set(offers.map((offer) => offer.affiliate_account_id).filter(Boolean))];
 
-  const [priceHistory, programs, accounts, countryEvidence, imageEvidence] = await Promise.all([
+  const [priceHistory, programs, accounts, countryEvidence, imageEvidence, serviceAreas, programTerms] = await Promise.all([
     offerIds.length
       ? fetchRows("price_history", client.from("price_history").select("*")
           .in("product_offer_id", offerIds).order("observed_at", { ascending: false }))
@@ -127,6 +127,14 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
       ? fetchRows("product_image_evidence", client.from("product_image_evidence").select("*")
           .in("product_image_id", imageIds).order("observed_at", { ascending: false }))
       : Promise.resolve([]),
+    programIds.length
+      ? fetchRows("affiliate_program_service_areas", client.from("affiliate_program_service_areas").select("*")
+          .in("affiliate_program_id", programIds))
+      : Promise.resolve([]),
+    programIds.length
+      ? fetchRows("affiliate_program_terms", client.from("affiliate_program_terms").select("*")
+          .in("affiliate_program_id", programIds))
+      : Promise.resolve([]),
   ]);
 
   const now = Date.now();
@@ -136,6 +144,8 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
   const historyByOffer = groupBy(priceHistory, "product_offer_id");
   const programById = Object.fromEntries(programs.map((row) => [row.id, row]));
   const accountById = Object.fromEntries(accounts.map((row) => [row.id, row]));
+  const serviceAreasByProgram = groupBy(serviceAreas, "affiliate_program_id");
+  const termsByProgram = Object.fromEntries(programTerms.map((row) => [row.affiliate_program_id, row]));
 
   const sourceLatest = latestBy(sourceEvidence, (row) => `${row.product_id}|${row.affiliate_program_id}`);
   const countryLatest = latestBy(countryEvidence, (row) => `${row.product_offer_id}|${row.country_id}`);
@@ -148,7 +158,34 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
       productTranslations.find((item) => item.locale === country.default_locale) ??
       productTranslations[0] ?? null;
     const locale = translation?.locale ?? country.default_locale;
-    const productOffers = [...(offersByProduct[product.id] ?? [])].sort((a, b) => {
+    const productOffers = [...(offersByProduct[product.id] ?? [])].filter((offer) => {
+      const program = programById[offer.affiliate_program_id];
+      const terms = termsByProgram[offer.affiliate_program_id];
+      const termsCurrent = terms &&
+        terms.verification_status === "verified" &&
+        freshVerified({
+          verification_status: terms.verification_status,
+          verified_at: terms.reviewed_at,
+          expires_at: terms.expires_at,
+        }, now) &&
+        validHttpUrl(terms.source_url);
+      const allowedCountries = terms?.terms_data?.serviceable_country_codes;
+      const areaApproved = (serviceAreasByProgram[offer.affiliate_program_id] ?? []).some((rule) =>
+        rule.country_id === country.id &&
+        freshVerified(rule, now) &&
+        validHttpUrl(rule.source_url)
+      );
+      const startsAt = offer.starts_at ? Date.parse(offer.starts_at) : null;
+      const endsAt = offer.ends_at ? Date.parse(offer.ends_at) : null;
+      return program?.is_active === true &&
+        termsCurrent &&
+        Array.isArray(allowedCountries) &&
+        allowedCountries.includes(targetCountry) &&
+        areaApproved &&
+        offer.availability === "in_stock" &&
+        (startsAt === null || (Number.isFinite(startsAt) && startsAt <= now)) &&
+        (endsAt === null || (Number.isFinite(endsAt) && endsAt > now));
+    }).sort((a, b) => {
       const priority = (offer) => {
         const program = programById[offer.affiliate_program_id];
         const account = offer.affiliate_account_id ? accountById[offer.affiliate_account_id] : null;
@@ -224,6 +261,22 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
         affiliateAccountActive: account?.status === "active",
         affiliateProgramActive: program?.is_active === true,
         network: String(program?.network ?? "").toLowerCase(),
+        serviceAreaApproved: (serviceAreasByProgram[offer.affiliate_program_id] ?? []).some((rule) =>
+          rule.country_id === country.id && freshVerified(rule, now) && validHttpUrl(rule.source_url)
+        ),
+        programTerms: (() => {
+          const terms = termsByProgram[offer.affiliate_program_id];
+          if (!terms) return null;
+          return {
+            verified: terms.verification_status === "verified",
+            sourceUrl: terms.source_url,
+            reviewedAt: terms.reviewed_at,
+            expiresAt: terms.expires_at,
+            serviceableCountryCodes: terms.terms_data?.serviceable_country_codes ?? [],
+          };
+        })(),
+        productMatchStatus: offer.product_match_status,
+        productMatchVerifiedAt: offer.product_match_verified_at,
         priceHistory: mappedHistory,
       };
     });
@@ -266,6 +319,11 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
 
     const validationProduct = {
       id: product.id,
+      sourceActive: product.source_active === true,
+      advertiserCountryApproved: selectedOffer?.serviceAreaApproved === true,
+      affiliateProgramTerms: selectedOffer?.programTerms ?? null,
+      productMatchStatus: selectedOffer?.productMatchStatus ?? null,
+      productMatchVerifiedAt: selectedOffer?.productMatchVerifiedAt ?? null,
       slug: product.slug,
       name: translation?.name ?? product.slug,
       description,
@@ -313,6 +371,10 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
 
     const validation = validateProduct(validationProduct, targetCountry, { now });
     const limitations = [];
+    if (!selectedOffer?.programTerms) limitations.push("No current verified advertiser terms authorising this country.");
+    if (!selectedOffer?.serviceAreaApproved) limitations.push("No current verified advertiser service-area approval for this country.");
+    if (!product.source_active) limitations.push("The marketplace product source is not marked active.");
+    if (selectedOffer?.network === "jumia" && selectedOffer?.productMatchStatus !== "matched") limitations.push("The Jumia product identity has not been verified as a match.");
     if (!sourceVerified) limitations.push("No current verified seller/product evidence for the selected affiliate program.");
     if (!descriptionVerified) limitations.push("No current description evidence matching the selected translation.");
     if (!selectedOffer?.taxImportVerified) limitations.push("No current verified country stock, delivery, tax and import evidence.");
