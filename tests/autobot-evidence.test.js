@@ -9,6 +9,17 @@ const verifiedAt = "2026-12-10T08:01:00.000Z";
 /** @returns {any} */
 function validProduct() {
   return {
+    sourceActive: true,
+    advertiserCountryApproved: true,
+    affiliateProgramTerms: {
+      verified: true,
+      sourceUrl: "https://shop.example/affiliate-terms",
+      reviewedAt: verifiedAt,
+      expiresAt: null,
+      serviceableCountryCodes: ["NG"],
+    },
+    productMatchStatus: "matched",
+    productMatchVerifiedAt: verifiedAt,
     network: "jumia",
     rating: 4.6,
     reviewCount: 150,
