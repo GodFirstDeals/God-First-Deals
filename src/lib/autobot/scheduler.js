@@ -50,7 +50,6 @@ export async function runSourcingCycle({
           throw new Error("An approved, validated affiliate tracking URL is required before staging.");
         }
         const validation = await validateCandidate(candidate, affiliate, { now, provider });
-        if (validation?.eligible === true) eligibleCount += 1;
         const staged = await store.stageDraft({
           runId: job.id,
           connectorId: provider.connectorId ?? null,
@@ -67,6 +66,7 @@ export async function runSourcingCycle({
         });
         if (staged?.created) recordsCreated += 1;
         else if (staged?.updated) recordsUpdated += 1;
+        if (validation?.eligible === true) eligibleCount += 1;
         if (!validation?.eligible) {
           held.push({
             externalProductId: candidate.externalProductId,
