@@ -43,8 +43,10 @@ export function createJumiaFeedProvider(config) {
     accountId,
     connectorId,
 
-    async *discoverProducts({ limit, now } = {}) {
-      if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    /** @param {{ limit?: number, now?: string }} options */
+    async *discoverProducts(options = /** @type {{ limit?: number, now?: string }} */ ({})) {
+      const { limit, now } = options;
+      if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 500) {
         throw new Error("Jumia feed batch limit must be between 1 and 500.");
       }
       const feed = await config.fetchFeed({ feedUrl, countryCode, limit });
@@ -52,7 +54,7 @@ export function createJumiaFeedProvider(config) {
         throw new Error("Returned feed URL does not exactly match the approved configured endpoint.");
       }
       const batch = prepareJumiaFeedBatch(feed, { now: now ? Date.parse(now) : Date.now() });
-      if (!batch.accepted) throw new Error("Jumia feed envelope rejected: " + batch.errors.join(" "));
+      if (!batch.accepted) throw new Error("Jumia feed envelope rejected: " + (batch.errors ?? []).join(" "));
       if (batch.countryCode !== countryCode) {
         throw new Error("Jumia feed country does not match the connector's configured country.");
       }
