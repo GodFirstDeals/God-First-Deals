@@ -11,6 +11,8 @@ export async function runStagedCatalogueImportCycle({
       typeof store.claimStagedCandidates !== "function" ||
       typeof store.getDestinationCountry !== "function" ||
       typeof store.importStagedCandidate !== "function" ||
+      typeof store.findExistingProductBySource !== "function" ||
+      typeof store.extendExistingProductCountryOffer !== "function" ||
       typeof store.holdStagedCandidate !== "function") {
     throw new Error("A complete private autobot catalogue store is required.");
   }
@@ -53,10 +55,20 @@ export async function runStagedCatalogueImportCycle({
         destinationCountry,
         now: nowMs,
       });
-      const outcome = await store.importStagedCandidate({
-        stagingId: stage.id,
-        payload,
+      const existingProductId = await store.findExistingProductBySource({
+        programId: stage.program_id,
+        externalProductId: stage.external_product_id,
       });
+      const outcome = existingProductId
+        ? await store.extendExistingProductCountryOffer({
+            stagingId: stage.id,
+            productId: existingProductId,
+            payload,
+          })
+        : await store.importStagedCandidate({
+            stagingId: stage.id,
+            payload,
+          });
       results.push({
         stagingId: stage.id,
         status: outcome?.status ?? "unknown",
