@@ -1,6 +1,7 @@
 // @ts-nocheck
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
+import { getCjConnectionSummary } from "./cj-client.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://godfirstdeals.com",
@@ -42,8 +43,19 @@ Deno.serve(async (req: Request) => {
   let payload: { jobType?: string };
   try { payload = await req.json(); } catch { return json({ error: "Expected JSON request body." }, 400); }
   const jobType = payload.jobType;
-  if (jobType !== "sourcing" && jobType !== "price_refresh") {
-    return json({ error: "jobType must be sourcing or price_refresh." }, 400);
+  if (jobType !== "sourcing" && jobType !== "price_refresh" && jobType !== "cj_connection_test") {
+    return json({ error: "jobType must be sourcing, price_refresh, or cj_connection_test." }, 400);
+  }
+
+  if (jobType === "cj_connection_test") {
+    const cjToken = Deno.env.get("CJ_API_TOKEN");
+    try {
+      const result = await getCjConnectionSummary({ token: cjToken });
+      return json({ ...result, message: "CJ read-only connection test completed. No products were imported and no affiliate links were generated." });
+    } catch (error) {
+      const message = String(error?.message ?? error).slice(0, 300);
+      return json({ status: "connection_failed", error: message, readOnly: true, publicationPerformed: false }, 502);
+    }
   }
 
   const { data: schedule, error: scheduleError } = await db
