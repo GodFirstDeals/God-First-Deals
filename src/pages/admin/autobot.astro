@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
+import CJConnectorRegistration from "../../components/admin/CJConnectorRegistration.astro";
 ---
 <BaseLayout title="Autobot dry-run | God First Deals" description="Private administrator tool for reviewing product evidence and autobot validation results.">
   <main id="main" class="shell admin-shell">
@@ -51,6 +52,7 @@ import JumiaLinkIntake from "../../components/admin/JumiaLinkIntake.astro";
         <p class="translation-note">Google Cloud Translation creates draft text only. Every result stays in needs-review status and remains hidden from shoppers until an administrator reviews and approves it.</p>
       </section>
     </section>
+    <CJConnectorRegistration />
     <JumiaLinkIntake />
     <p class="disclaimer">A pass means <strong>approved for human publication review</strong> only. It does not publish a product or authorize automatic publication.</p>
   </main>
