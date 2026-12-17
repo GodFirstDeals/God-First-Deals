@@ -1,6 +1,5 @@
 const CJ_COMPANY_ID = "8148926";
 const CJ_PROPERTY_ID = "101953001";
-import { AUTOBOT_PRODUCT_CATEGORIES } from "../../../src/lib/autobot/category-policy.js";
 const CJ_GRAPHQL_URL = "https://ads.api.cj.com/query";
 const CJ_ADVERTISER_LOOKUP_URL = "https://advertiser-lookup.api.cj.com/v2/advertiser-lookup";
 
@@ -321,7 +320,7 @@ export async function importCjProductFeedPage({
     throw new Error("An explicit Google taxonomy ID to approved site-category map is required.");
   }
   for (const id of allowedGoogleCategoryIds) {
-    if (!AUTOBOT_PRODUCT_CATEGORIES.includes(categoryMap[String(id)]) || !CJ_IMPORT_ALLOWED_CATEGORIES.has(categoryMap[String(id)])) {
+    if (!CJ_IMPORT_ALLOWED_CATEGORIES.has(categoryMap[String(id)])) {
       throw new Error("Every selected Google taxonomy ID must map to an approved site category.");
     }
   }
