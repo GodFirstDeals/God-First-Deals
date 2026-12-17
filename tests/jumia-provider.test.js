@@ -13,6 +13,7 @@ function feed(overrides = {}) {
     records: [{
       external_product_id: "JUM-1",
       title: "Test item",
+      category: "Consumer Electronics",
       description: "Feed-supplied description; not yet independently verified.",
       product_url: "https://www.jumia.com.ng/item/1",
       affiliate_url: "https://jmia.io/example",
