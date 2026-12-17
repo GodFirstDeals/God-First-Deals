@@ -81,9 +81,9 @@ Deno.serve(async (req: Request) => {
 
     const connector = connectors[0];
     const capabilities = Array.isArray(connector.capabilities) ? connector.capabilities : [];
-    const feedEntries = capabilities.map((value) => String(value).match(/^feed:(\\d+):(\\d+)$/)).filter(Boolean);
+    const feedEntries = capabilities.map((value) => String(value).match(/^feed:(\d+):(\d+)$/)).filter(Boolean);
     const countryEntries = capabilities.map((value) => String(value).match(/^country:([A-Z]{2})$/)).filter(Boolean);
-    const categoryEntries = capabilities.map((value) => String(value).match(/^google-category:(\\d+):([a-z0-9-]+)$/)).filter(Boolean);
+    const categoryEntries = capabilities.map((value) => String(value).match(/^google-category:(\d+):([a-z0-9-]+)$/)).filter(Boolean);
     if (feedEntries.length !== 1 || countryEntries.length !== 1 || categoryEntries.length === 0) {
       return json({
         status: "blocked",
@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
       .from("affiliate_accounts").select("id,affiliate_program_id,status")
       .eq("id", connector.affiliate_account_id).maybeSingle();
     if (programError || accountError) return json({ error: "Unable to verify the CJ affiliate programme and account." }, 500);
-    if (!program?.is_active || String(program.network).toLowerCase() !== "cj" ||
+    if (!program?.is_active || !String(program.network).toLowerCase().includes("cj") ||
         account?.status !== "active" || account.affiliate_program_id !== program.id) {
       return json({
         status: "blocked",
