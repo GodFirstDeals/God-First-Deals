@@ -62,10 +62,10 @@ jobs:
         env:
           AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
         run: |
-          RESPONSE="$(curl --silent --show-error --write-out '\\n%{http_code}' --request POST --header 'Content-Type: application/json' --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" --data '{"jobType":"cj_product_import_preview"}' "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
-          STATUS="$(printf '%s\\n' "$RESPONSE" | tail -n 1)"
-          BODY="$(printf '%s\\n' "$RESPONSE" | sed '$d')"
-          printf '%s\\n' "$BODY"
+          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' --request POST --header 'Content-Type: application/json' --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" --data '{"jobType":"cj_product_import_preview"}' "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
+          STATUS="$(printf '%s\n' "$RESPONSE" | tail -n 1)"
+          BODY="$(printf '%s\n' "$RESPONSE" | sed '$d')"
+          printf '%s\n' "$BODY"
           if [ "$STATUS" = "409" ]; then
             echo "CJ import route correctly blocked: no approved connector is configured."
           else
