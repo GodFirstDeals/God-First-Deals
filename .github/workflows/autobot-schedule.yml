@@ -36,12 +36,7 @@ jobs:
             echo "::error::AUTOBOT_CRON_SECRET is not configured."
             exit 1
           fi
-          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' \
-            --request POST \
-            --header "Content-Type: application/json" \
-            --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" \
-            --data '{"jobType":"cj_connection_test"}' \
-            "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
+          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' --request POST --header 'Content-Type: application/json' --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" --data '{"jobType":"cj_connection_test"}' "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
           STATUS="$(printf '%s\n' "$RESPONSE" | tail -n 1)"
           BODY="$(printf '%s\n' "$RESPONSE" | sed '$d')"
           printf '%s\n' "$BODY"
@@ -59,20 +54,22 @@ jobs:
             echo "Skipped: AUTOBOT_CRON_SECRET is not configured."
             exit 0
           fi
-          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' \
-            --request POST \
-            --header "Content-Type: application/json" \
-            --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" \
-            --data '{"jobType":"price_refresh"}' \
-            "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
+          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' --request POST --header 'Content-Type: application/json' --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" --data '{"jobType":"price_refresh"}' "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
           STATUS="$(printf '%s\n' "$RESPONSE" | tail -n 1)"
           BODY="$(printf '%s\n' "$RESPONSE" | sed '$d')"
           printf '%s\n' "$BODY"
           if [ "$STATUS" = "409" ] || [ "$STATUS" = "202" ]; then
             echo "Preflight safely blocked/disabled (HTTP $STATUS)."
-          elif [[ "$STATUS" != 2* ]]; then
-            echo "::error::Worker returned HTTP $STATUS."
-            exit 1
+          else
+            case "$STATUS" in
+              2[0-9][0-9])
+                echo "Worker returned successful HTTP $STATUS."
+                ;;
+              *)
+                echo "::error::Worker returned HTTP $STATUS."
+                exit 1
+                ;;
+            esac
           fi
 
       - name: Invoke twelve-hour sourcing preflight
@@ -88,18 +85,20 @@ jobs:
             echo "Not a 12-hour sourcing boundary; skipped."
             exit 0
           fi
-          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' \
-            --request POST \
-            --header "Content-Type: application/json" \
-            --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" \
-            --data '{"jobType":"sourcing"}' \
-            "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
+          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' --request POST --header 'Content-Type: application/json' --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" --data '{"jobType":"sourcing"}' "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
           STATUS="$(printf '%s\n' "$RESPONSE" | tail -n 1)"
           BODY="$(printf '%s\n' "$RESPONSE" | sed '$d')"
           printf '%s\n' "$BODY"
           if [ "$STATUS" = "409" ] || [ "$STATUS" = "202" ]; then
             echo "Preflight safely blocked/disabled (HTTP $STATUS)."
-          elif [[ "$STATUS" != 2* ]]; then
-            echo "::error::Worker returned HTTP $STATUS."
-            exit 1
+          else
+            case "$STATUS" in
+              2[0-9][0-9])
+                echo "Worker returned successful HTTP $STATUS."
+                ;;
+              *)
+                echo "::error::Worker returned HTTP $STATUS."
+                exit 1
+                ;;
+            esac
           fi
