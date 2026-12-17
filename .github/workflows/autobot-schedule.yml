@@ -60,16 +60,11 @@ jobs:
           printf '%s\n' "$BODY"
           if [ "$STATUS" = "409" ] || [ "$STATUS" = "202" ]; then
             echo "Preflight safely blocked/disabled (HTTP $STATUS)."
+          elif [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 300 ]; then
+            echo "Worker returned successful HTTP $STATUS."
           else
-            case "$STATUS" in
-              2[0-9][0-9])
-                echo "Worker returned successful HTTP $STATUS."
-                ;;
-              *)
-                echo "::error::Worker returned HTTP $STATUS."
-                exit 1
-                ;;
-            esac
+            echo "::error::Worker returned HTTP $STATUS."
+            exit 1
           fi
 
       - name: Invoke twelve-hour sourcing preflight
@@ -91,14 +86,9 @@ jobs:
           printf '%s\n' "$BODY"
           if [ "$STATUS" = "409" ] || [ "$STATUS" = "202" ]; then
             echo "Preflight safely blocked/disabled (HTTP $STATUS)."
+          elif [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 300 ]; then
+            echo "Worker returned successful HTTP $STATUS."
           else
-            case "$STATUS" in
-              2[0-9][0-9])
-                echo "Worker returned successful HTTP $STATUS."
-                ;;
-              *)
-                echo "::error::Worker returned HTTP $STATUS."
-                exit 1
-                ;;
-            esac
+            echo "::error::Worker returned HTTP $STATUS."
+            exit 1
           fi
