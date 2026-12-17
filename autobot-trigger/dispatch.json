@@ -1,0 +1,5 @@
+{
+  "request": "manual-preflight",
+  "request_id": "initial-setup-2026-12-17",
+  "note": "Trigger read-only CJ connection test and safe disabled-job preflights."
+}
