@@ -157,6 +157,7 @@ function unwrapGraphqlType(type) {
 /**
  * Read-only GraphQL schema inspection. It returns only schema field names and
  * argument names; it never requests product records or creates tracking clicks.
+ * @param {{ token?: string, fetchImpl?: typeof fetch, timeoutMs?: number }} options
  */
 export async function inspectCjProductSearchSchema({ token, fetchImpl = fetch, timeoutMs = 15000 } = {}) {
   if (typeof token !== "string" || !token.trim()) {
