@@ -48,7 +48,7 @@ Deno.serve(async (req: Request) => {
   }
 
   if (jobType === "cj_connection_test") {
-    const cjToken = Deno.env.get("CJ_API_TOKEN");
+    const cjToken = Deno.env.get("CJ_API_TOKENS");
     try {
       const result = await getCjConnectionSummary({ token: cjToken });
       return json({ ...result, message: "CJ read-only connection test completed. No products were imported and no affiliate links were generated." });
