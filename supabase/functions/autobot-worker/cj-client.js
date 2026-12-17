@@ -249,7 +249,7 @@ function safeCategoryForProduct(product, categoryMap) {
     ? product.googleProductCategoryIds.map((value) => String(value))
     : [];
   const mapped = [...new Set(ids.map((id) => categoryMap[id]).filter((category) =>
-    AUTOBOT_PRODUCT_CATEGORIES.includes(category)
+    CJ_IMPORT_ALLOWED_CATEGORIES.has(category)
   ))];
   return mapped.length === 1 && ids.length === 1 ? mapped[0] : null;
 }
