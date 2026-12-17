@@ -1,7 +1,6 @@
 // @ts-nocheck
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
-import { getCjConnectionSummary } from "../autobot-worker/cj-client.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://godfirstdeals.com",
@@ -74,8 +73,8 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Choose a CJ programme and enter valid numeric advertiser/feed IDs and a two-letter destination country." }, 400);
   }
 
-  const token = Deno.env.get("CJ_API_TOKENS");
-  if (!token?.trim()) return json({ error: "CJ_API_TOKENS is not configured in Supabase Edge Function secrets." }, 409);
+  const workerSecret = Deno.env.get("AUTOBOT_CRON_SECRET");
+  if (!workerSecret?.trim()) return json({ error: "The private CJ verification service is not configured." }, 503);
   const { data: countryRecord, error: countryError } = await db.from("countries")
     .select("code").eq("code", country).eq("is_active", true).maybeSingle();
   if (countryError) return json({ error: "Unable to verify destination country." }, 500);
@@ -90,7 +89,18 @@ Deno.serve(async (req: Request) => {
 
   let summary;
   try {
-    summary = await getCjConnectionSummary({ token });
+    const connectionResponse = await fetch(url + "/functions/v1/autobot-worker", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-autobot-secret": workerSecret,
+      },
+      body: JSON.stringify({ jobType: "cj_connection_test" }),
+    });
+    summary = await connectionResponse.json();
+    if (!connectionResponse.ok || summary?.status === "connection_failed") {
+      throw new Error("The private CJ connection check did not succeed.");
+    }
   } catch (error) {
     return json({ error: "CJ account/feed verification failed: " + String(error?.message ?? error).slice(0, 180) }, 502);
   }
