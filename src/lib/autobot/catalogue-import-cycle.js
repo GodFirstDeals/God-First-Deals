@@ -11,8 +11,6 @@ export async function runStagedCatalogueImportCycle({
       typeof store.claimStagedCandidates !== "function" ||
       typeof store.getDestinationCountry !== "function" ||
       typeof store.importStagedCandidate !== "function" ||
-      typeof store.findExistingProductBySource !== "function" ||
-      typeof store.extendExistingProductCountryOffer !== "function" ||
       typeof store.holdStagedCandidate !== "function") {
     throw new Error("A complete private autobot catalogue store is required.");
   }
@@ -34,6 +32,11 @@ export async function runStagedCatalogueImportCycle({
       publicationPerformed: false,
       completedAt: new Date(nowMs).toISOString(),
     };
+  }
+
+  if (typeof store.findExistingProductBySource !== "function" ||
+      typeof store.extendExistingProductCountryOffer !== "function") {
+    throw new Error("Existing-product country-offer support is required for an enabled import cycle.");
   }
 
   /** @type {Array<Record<string, any>>} */
