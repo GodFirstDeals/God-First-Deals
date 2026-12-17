@@ -4,7 +4,7 @@ import { getCjConnectionSummary } from "../autobot-worker/cj-client.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://godfirstdeals.com",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -75,6 +75,10 @@ Deno.serve(async (req: Request) => {
 
   const token = Deno.env.get("CJ_API_TOKENS");
   if (!token?.trim()) return json({ error: "CJ_API_TOKENS is not configured in Supabase Edge Function secrets." }, 409);
+  const { data: countryRecord, error: countryError } = await db.from("countries")
+    .select("code").eq("code", country).eq("is_active", true).maybeSingle();
+  if (countryError) return json({ error: "Unable to verify destination country." }, 500);
+  if (!countryRecord) return json({ error: "Destination country is not active in the verified country directory." }, 409);
 
   const { data: program, error: programError } = await db.from("affiliate_programs")
     .select("id,name,network,is_active").eq("id", programId).maybeSingle();
