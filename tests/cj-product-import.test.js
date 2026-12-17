@@ -81,6 +81,19 @@ test("requires every selected taxonomy ID to map to a supported site category", 
   assert.equal(called, false);
 });
 
+
+test("rejects taxonomy mappings outside the importer-safe category subset before querying CJ", async () => {
+  let called = false;
+  await assert.rejects(
+    importCjProductFeedPage(options({
+      categoryMap: { "123": "consumer-electronics" },
+      fetchImpl: async () => { called = true; },
+    })),
+    /approved site category/
+  );
+  assert.equal(called, false);
+});
+
 test("requests only the selected joined feed, destination country and approved taxonomy IDs", async () => {
   const opts = options();
   const result = await importCjProductFeedPage(opts);
