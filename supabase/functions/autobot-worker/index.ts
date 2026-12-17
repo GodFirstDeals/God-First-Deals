@@ -44,7 +44,7 @@ Deno.serve(async (req: Request) => {
   try { payload = await req.json(); } catch { return json({ error: "Expected JSON request body." }, 400); }
   const jobType = payload.jobType;
   if (jobType !== "sourcing" && jobType !== "price_refresh" && jobType !== "cj_connection_test" && jobType !== "cj_product_schema_test") {
-    return json({ error: "jobType must be sourcing, price_refresh, or cj_connection_test." }, 400);
+    return json({ error: "jobType must be sourcing, price_refresh, cj_connection_test, or cj_product_schema_test." }, 400);
   }
 
 
