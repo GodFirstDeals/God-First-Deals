@@ -1,0 +1,113 @@
+---
+---
+<section id="cj-connector-registration" class="panel cj-registration" aria-labelledby="cj-registration-title" hidden>
+  <div class="cj-heading">
+    <div><span class="eyebrow">CJ AFFILIATE · SECURE SETUP</span><h2 id="cj-registration-title">Register a CJ feed</h2>
+      <p>Verify a joined advertiser and its feed, then save a connector request for review. The API token remains in Supabase secrets.</p></div>
+      <span class="cj-pill">NOT ACTIVE</span>
+  </div>
+  <p id="cj-secret-status" class="cj-note" role="status" aria-live="polite">Checking secure connection…</p>
+  <form id="cj-registration-form" class="cj-form">
+    <label>Joined CJ advertiser programme<select id="cj-program" required><option value="">Loading programmes…</option></select></label>
+    <label>Advertiser ID<input id="cj-advertiser-id" inputmode="numeric" pattern="[0-9]+" maxlength="20" required placeholder="CJ advertiser ID"></label>
+    <label>Approved feed ID<input id="cj-feed-id" inputmode="numeric" pattern="[0-9]+" maxlength="20" required placeholder="CJ product feed ID"></label>
+    <label>Destination country<select id="cj-country" required><option value="NG">Nigeria (NG)</option><option value="US">United States (US)</option><option value="GB">United Kingdom (GB)</option><option value="CA">Canada (CA)</option><option value="AU">Australia (AU)</option><option value="DE">Germany (DE)</option><option value="FR">France (FR)</option><option value="IT">Italy (IT)</option><option value="ES">Spain (ES)</option></select></label>
+    <button class="cj-submit" type="submit">Verify and submit request</button>
+  </form>
+  <p id="cj-registration-message" class="cj-note" role="status" aria-live="polite"></p>
+  <div id="cj-registration-list" class="cj-list"></div>
+</section>
+<style>
+.cj-registration{margin-top:24px}.cj-heading{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cj-heading h2{font:400 29px/1.1 Georgia,serif;color:#18372f;margin:8px 0 10px}.cj-heading p,.cj-note{font-size:12px;line-height:1.7;color:#718078;max-width:700px}.cj-pill{border:1px solid #e7d9b9;padding:8px 10px;color:#8b6725;font-size:9px;font-weight:800;white-space:nowrap}.cj-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;background:#f7f8f4;border:1px solid #e7ebe4}.cj-form label{display:grid;gap:6px;font-size:10px;font-weight:750;color:#43584b}.cj-form input,.cj-form select{height:43px;width:100%;min-width:0;border:1px solid #dfe5dc;background:#fff;padding:0 10px;border-radius:3px;color:#203a30}.cj-submit{min-height:44px;background:#173d33;border:0;border-radius:3px;color:#fff;font-size:11px;font-weight:750;cursor:pointer}.cj-submit:disabled{opacity:.6}.cj-list{display:grid;gap:9px;margin-top:15px}.cj-request{border:1px solid #e7ebe4;padding:13px}.cj-request strong{display:block;color:#1b3b30;font-size:12px}.cj-request small{display:block;color:#7a877d;font-size:10px;line-height:1.6;margin-top:4px}.cj-note.error{color:#a14f3d}.cj-note.success{color:#356346}@media(max-width:600px){.cj-heading{display:block}.cj-pill{display:inline-block;margin:8px 0}.cj-form{grid-template-columns:1fr}}
+</style>
+<script>
+  import { supabase } from "../../lib/supabase";
+  const root = document.querySelector("#cj-connector-registration");
+  const form = document.querySelector("#cj-registration-form");
+  const programSelect = document.querySelector("#cj-program");
+  const secretStatus = document.querySelector("#cj-secret-status");
+  const message = document.querySelector("#cj-registration-message");
+  const list = document.querySelector("#cj-registration-list");
+  const submit = form?.querySelector("button[type=submit]");
+
+  function showMessage(text, kind = "") {
+    message.textContent = text;
+    message.className = "cj-note " + kind;
+  }
+  function renderRequests(requests) {
+    list.replaceChildren();
+    for (const request of requests ?? []) {
+      const card = document.createElement("article");
+      card.className = "cj-request";
+      const title = document.createElement("strong");
+      title.textContent = request.advertiser_name + " · " + request.feed_name;
+      const detail = document.createElement("small");
+      detail.textContent = "Feed " + request.feed_id + " · " + request.destination_country_code + " · " + request.status.replaceAll("_"," ") + " · " + new Date(request.created_at).toLocaleString();
+      card.append(title, detail);
+      list.append(card);
+    }
+    if (!requests?.length) {
+      const empty = document.createElement("p");
+      empty.className = "cj-note";
+      empty.textContent = "No CJ connector requests have been submitted.";
+      list.append(empty);
+    }
+  }
+  async function load() {
+    if (!root || !form) return;
+    const { data, error } = await supabase.functions.invoke("autobot-admin-connectors", { body: { action: "list" } });
+    if (error || data?.error) {
+      secretStatus.textContent = data?.error || "Administrator access is required to load connector setup.";
+      secretStatus.classList.add("error");
+      return;
+    }
+    secretStatus.textContent = data.credentialConfigured
+      ? "CJ_API_TOKENS is configured in Supabase secrets. Its value is never displayed."
+      : "CJ_API_TOKENS is not configured in Supabase secrets. Requests cannot be verified yet.";
+    programSelect.replaceChildren();
+    for (const program of data.programs ?? []) {
+      const option = document.createElement("option");
+      option.value = program.id;
+      option.textContent = program.name;
+      programSelect.append(option);
+    }
+    if (!data.programs?.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No active CJ advertiser programmes found";
+      programSelect.append(option);
+    }
+    if (submit) submit.disabled = !data.credentialConfigured || !data.programs?.length;
+    renderRequests(data.requests);
+    root.removeAttribute("hidden");
+  }
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (submit) submit.disabled = true;
+    showMessage("Checking your CJ account, advertiser and feed…");
+    const payload = {
+      action: "request_registration",
+      programId: programSelect.value,
+      advertiserId: document.querySelector("#cj-advertiser-id").value.trim(),
+      feedId: document.querySelector("#cj-feed-id").value.trim(),
+      countryCode: document.querySelector("#cj-country").value,
+    };
+    try {
+      const { data, error } = await supabase.functions.invoke("autobot-admin-connectors", { body: payload });
+      if (error || data?.error) throw new Error(data?.error || error.message || "Could not submit connector request.");
+      showMessage(data.message, "success");
+      await load();
+    } catch (error) {
+      showMessage(error instanceof Error ? error.message : "Connector request failed.", "error");
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+  if (root) {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) {
+      const { data: admin } = await supabase.rpc("is_admin");
+      if (admin === true) await load();
+    }
+  }
+</script>
