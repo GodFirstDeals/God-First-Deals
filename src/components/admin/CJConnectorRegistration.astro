@@ -22,13 +22,13 @@
 </style>
 <script>
   import { supabase } from "../../lib/supabase";
-  const root = document.querySelector("#cj-connector-registration");
-  const form = document.querySelector("#cj-registration-form");
-  const programSelect = document.querySelector("#cj-program");
-  const secretStatus = document.querySelector("#cj-secret-status");
-  const message = document.querySelector("#cj-registration-message");
-  const list = document.querySelector("#cj-registration-list");
-  const submit = form?.querySelector("button[type=submit]");
+  const root = document.querySelector("#cj-connector-registration") as HTMLElement;
+  const form = document.querySelector("#cj-registration-form") as HTMLFormElement;
+  const programSelect = document.querySelector("#cj-program") as HTMLSelectElement;
+  const secretStatus = document.querySelector("#cj-secret-status") as HTMLElement;
+  const message = document.querySelector("#cj-registration-message") as HTMLElement;
+  const list = document.querySelector("#cj-registration-list") as HTMLElement;
+  const submit = form.querySelector("button[type=submit]") as HTMLButtonElement | null;
 
   function showMessage(text, kind = "") {
     message.textContent = text;
@@ -88,9 +88,9 @@
     const payload = {
       action: "request_registration",
       programId: programSelect.value,
-      advertiserId: document.querySelector("#cj-advertiser-id").value.trim(),
-      feedId: document.querySelector("#cj-feed-id").value.trim(),
-      countryCode: document.querySelector("#cj-country").value,
+      advertiserId: (document.querySelector("#cj-advertiser-id") as HTMLInputElement).value.trim(),
+      feedId: (document.querySelector("#cj-feed-id") as HTMLInputElement).value.trim(),
+      countryCode: (document.querySelector("#cj-country") as HTMLSelectElement).value,
     };
     try {
       const { data, error } = await supabase.functions.invoke("autobot-admin-connectors", { body: payload });
