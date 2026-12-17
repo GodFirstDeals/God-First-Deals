@@ -43,6 +43,21 @@ jobs:
           fi
           echo "CJ read-only connection test succeeded. No products were imported or published."
 
+
+      - name: Inspect CJ product-search schema without requesting products
+        env:
+          AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
+        run: |
+          RESPONSE="$(curl --silent --show-error --write-out '\\n%{http_code}' --request POST --header 'Content-Type: application/json' --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" --data '{"jobType":"cj_product_schema_test"}' "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
+          STATUS="$(printf '%s\\n' "$RESPONSE" | tail -n 1)"
+          BODY="$(printf '%s\\n' "$RESPONSE" | sed '$d')"
+          printf '%s\\n' "$BODY"
+          if [ "$STATUS" != "200" ]; then
+            echo "::error::CJ product schema inspection returned HTTP $STATUS."
+            exit 1
+          fi
+          echo "CJ product schema inspection succeeded. No product records or tracking clicks were requested."
+
       - name: Invoke six-hour price refresh preflight
         env:
           AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
