@@ -84,7 +84,7 @@ export async function getCjConnectionSummary({
   }
 
   const partnerIds = advertisers.map((item) => '"' + item.advertiserId + '"').join(", ");
-  const query = "{ productFeeds(companyId: \\"" + CJ_COMPANY_ID + "\\", partnerIds: [" + partnerIds + "]) { totalCount count resultList { adId feedName advertiserId productCount advertiserCountry lastUpdated advertiserName language currency sourceFeedType } } }";
+  const query = '{ productFeeds(companyId: "' + CJ_COMPANY_ID + '", partnerIds: [' + partnerIds + ']) { totalCount count resultList { adId feedName advertiserId productCount advertiserCountry lastUpdated advertiserName language currency sourceFeedType } } }';
 
   const graphqlBody = await cjFetch(CJ_GRAPHQL_URL, {
     method: "POST",
