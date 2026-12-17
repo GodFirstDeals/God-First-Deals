@@ -214,6 +214,14 @@ export async function inspectCjProductSearchSchema({ token, fetchImpl = fetch, t
 }
 
 
+const CJ_IMPORT_ALLOWED_CATEGORIES = new Set([
+  "fashion", "shoes", "bags-and-luggage", "jewelry-and-watches",
+  "fashion-accessories", "home-decor", "furniture", "bedding-and-bath",
+  "home-storage-and-organization", "office-supplies",
+  "stationery-and-school-supplies", "books-and-media",
+  "educational-products", "arts-and-crafts", "pet-supplies",
+]);
+
 const CJ_BLOCKED_PRODUCT_TERMS = [
   /\bweapon\b/i, /\bfirearm\b/i, /\bguns?\b/i,
   /\bammunition\b/i, /\bknives?\b/i, /\bswitchblade\b/i,
@@ -269,7 +277,7 @@ function moneyValue(value) {
  * result. It never follows the click URL, so it cannot create a tracking click.
  *
  * categoryMap must map the feed's Google taxonomy IDs to canonical categories
- * from the site's category policy. Unknown or ambiguous categories are held.
+ * from the importer-safe subset. Other categories are excluded before staging.
  * Product and seller ratings, image rights, delivery, taxes and import terms
  * are not supplied by this API response and remain unverified.
  *
@@ -313,7 +321,7 @@ export async function importCjProductFeedPage({
     throw new Error("An explicit Google taxonomy ID to approved site-category map is required.");
   }
   for (const id of allowedGoogleCategoryIds) {
-    if (!AUTOBOT_PRODUCT_CATEGORIES.includes(categoryMap[String(id)])) {
+    if (!AUTOBOT_PRODUCT_CATEGORIES.includes(categoryMap[String(id)]) || !CJ_IMPORT_ALLOWED_CATEGORIES.has(categoryMap[String(id)])) {
       throw new Error("Every selected Google taxonomy ID must map to an approved site category.");
     }
   }
@@ -358,7 +366,11 @@ export async function importCjProductFeedPage({
     throw new Error("CJ product search returned inconsistent pagination metadata.");
   }
 
-  const candidates = result.resultList.map((product) => {
+  const importableProducts = result.resultList.filter((product) =>
+    safeCategoryForProduct(product, categoryMap) && isSafeOrdinaryConsumerProduct(product)
+  );
+  const filteredCount = result.resultList.length - importableProducts.length;
+  const candidates = importableProducts.map((product) => {
     const reasons = [];
     const id = String(product.id ?? "");
     const productFeedId = String(product.adId ?? "");
@@ -376,8 +388,6 @@ export async function importCjProductFeedPage({
     if (productFeedId !== selectedFeed || productAdvertiserId !== selectedAdvertiser) {
       reasons.push("Product does not match the selected joined advertiser feed.");
     }
-    if (!category) reasons.push("Product category is unknown or ambiguous and requires manual taxonomy mapping.");
-    if (!isSafeOrdinaryConsumerProduct(product)) reasons.push("Product description requires safety review.");
     if (!String(product.title ?? "").trim()) reasons.push("Product title is missing.");
     if (!String(product.description ?? "").trim()) reasons.push("Source description is missing.");
     if (!imageUrl) reasons.push("No valid HTTPS primary image is available.");
@@ -434,6 +444,7 @@ export async function importCjProductFeedPage({
     totalCount,
     offset,
     candidates,
+    filteredCount,
     heldCount: candidates.filter((item) => item.stageStatus === "held").length,
     awaitingEvidenceCount: candidates.filter((item) => item.stageStatus === "awaiting_independent_evidence").length,
     trackingClicksGenerated: false,
