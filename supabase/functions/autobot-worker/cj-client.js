@@ -215,12 +215,12 @@ export async function inspectCjProductSearchSchema({ token, fetchImpl = fetch, t
 
 
 const CJ_BLOCKED_PRODUCT_TERMS = [
-  /\\bweapon\\b/i, /\\bfirearm\\b/i, /\\bguns?\\b/i,
-  /\\bammunition\\b/i, /\\bknives?\\b/i, /\\bswitchblade\\b/i,
-  /\\btaser\\b/i, /\\bpepper spray\\b/i, /\\bexplosive\\b/i,
-  /\\bintoxicant\\b/i, /\\brecreational drugs?\\b/i,
-  /\\btobacco\\b/i, /\\bvape\\b/i, /\\bcigarette\\b/i,
-  /\\balcoholic beverage\\b/i, /\\bcasino\\b/i, /\\bsports betting\\b/i, /\\brestricted item\\b/i,
+  /\bweapon\b/i, /\bfirearm\b/i, /\bguns?\b/i,
+  /\bammunition\b/i, /\bknives?\b/i, /\bswitchblade\b/i,
+  /\btaser\b/i, /\bpepper spray\b/i, /\bexplosive\b/i,
+  /\bintoxicant\b/i, /\brecreational drugs?\b/i,
+  /\btobacco\b/i, /\bvape\b/i, /\bcigarette\b/i,
+  /\balcoholic beverage\b/i, /\bcasino\b/i, /\bsports betting\b/i, /\brestricted item\b/i,
 ];
 
 function requiredString(value, label) {
@@ -295,7 +295,7 @@ export async function importCjProductFeedPage({
   const selectedFeed = requiredString(String(feedId ?? ""), "Approved CJ feed ID");
   const selectedAdvertiser = requiredString(String(advertiserId ?? ""), "Joined CJ advertiser ID");
   const country = requiredString(String(targetCountry ?? ""), "Target country").toUpperCase();
-  if (!/^\\d+$/.test(selectedFeed) || !/^\\d+$/.test(selectedAdvertiser)) {
+  if (!/^\d+$/.test(selectedFeed) || !/^\d+$/.test(selectedAdvertiser)) {
     throw new Error("CJ feed and advertiser IDs must be numeric identifiers.");
   }
   if (!/^[A-Z]{2}$/.test(country)) throw new Error("Target country must be an ISO alpha-2 code.");
@@ -372,7 +372,7 @@ export async function importCjProductFeedPage({
       ? product.serviceableAreas.map((value) => String(value).toUpperCase())
       : [];
 
-    if (!/^\\d+$/.test(id)) reasons.push("Missing CJ product ID.");
+    if (!/^\d+$/.test(id)) reasons.push("Missing CJ product ID.");
     if (productFeedId !== selectedFeed || productAdvertiserId !== selectedAdvertiser) {
       reasons.push("Product does not match the selected joined advertiser feed.");
     }
