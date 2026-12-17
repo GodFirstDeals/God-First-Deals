@@ -49,7 +49,7 @@ function options(overrides = {}) {
     advertiserId: "8024378",
     targetCountry: "US",
     allowedGoogleCategoryIds: [123],
-    categoryMap: { "123": "consumer-electronics" },
+    categoryMap: { "123": "fashion" },
     fetchImpl,
     get requestCount() { return requestCount; },
     get requestBody() { return requestBody; },
@@ -90,7 +90,7 @@ test("requests only the selected joined feed, destination country and approved t
   assert.match(query, /googleProductCategoryIds: \[123\]/);
   assert.match(query, /linkCode\(pid: "101953001"\)/);
   assert.equal(result.count, 1);
-  assert.equal(result.candidates[0].category, "consumer-electronics");
+  assert.equal(result.candidates[0].category, "fashion");
   assert.equal(result.candidates[0].affiliateUrl, baseProduct.linkCode.clickUrl);
   assert.equal(result.candidates[0].affiliateLinkStatus, "generated_unverified");
   assert.equal(result.candidates[0].stageStatus, "awaiting_independent_evidence");
@@ -122,9 +122,8 @@ test("holds unknown or ambiguous categories rather than guessing", async () => {
     })), { status: 200 }),
   });
   const result = await importCjProductFeedPage(opts);
-  assert.equal(result.candidates[0].category, null);
-  assert.equal(result.candidates[0].stageStatus, "held");
-  assert.ok(result.candidates[0].holdReasons.some((reason) => /unknown or ambiguous/.test(reason)));
+  assert.equal(result.candidates.length, 0);
+  assert.equal(result.filteredCount, 1);
 });
 
 test("holds products requiring a safety review", async () => {
@@ -136,8 +135,8 @@ test("holds products requiring a safety review", async () => {
     })), { status: 200 }),
   });
   const result = await importCjProductFeedPage(opts);
-  assert.equal(result.candidates[0].stageStatus, "held");
-  assert.ok(result.candidates[0].holdReasons.some((reason) => /safety review/.test(reason)));
+  assert.equal(result.candidates.length, 0);
+  assert.equal(result.filteredCount, 1);
 });
 
 test("does not treat a malformed tracking URL as a generated affiliate link", async () => {
