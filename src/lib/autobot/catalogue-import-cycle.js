@@ -34,11 +34,6 @@ export async function runStagedCatalogueImportCycle({
     };
   }
 
-  if (typeof store.findExistingProductBySource !== "function" ||
-      typeof store.extendExistingProductCountryOffer !== "function") {
-    throw new Error("Existing-product country-offer support is required for an enabled import cycle.");
-  }
-
   /** @type {Array<Record<string, any>>} */
   const claimed = await store.claimStagedCandidates(limit);
   /** @type {Array<Record<string, any>>} */
@@ -58,6 +53,10 @@ export async function runStagedCatalogueImportCycle({
         destinationCountry,
         now: nowMs,
       });
+      if (typeof store.findExistingProductBySource !== "function" ||
+          typeof store.extendExistingProductCountryOffer !== "function") {
+        throw new Error("Existing-product country-offer support is required for an enabled import cycle.");
+      }
       const existingProductId = await store.findExistingProductBySource({
         programId: stage.program_id,
         externalProductId: stage.external_product_id,
