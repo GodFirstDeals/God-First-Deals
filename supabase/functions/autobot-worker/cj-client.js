@@ -108,7 +108,7 @@ export async function getCjConnectionSummary({
     throw new Error("CJ Product Feed API response did not contain feed summaries.");
   }
 
-  const joinedIds = new Set(advertisers.map((item) => item.advertiserId));
+  if (Number(feedResult.totalCount ?? feedResult.count) > Number(feedResult.count ?? 0)) {\n    throw new Error("CJ returned a partial feed-summary page; pagination is required before continuing.");\n  }\n  const joinedIds = new Set(advertisers.map((item) => item.advertiserId));
   const feeds = feedResult.resultList
     .filter((feed) => joinedIds.has(String(feed.advertiserId)))
     .map((feed) => ({
