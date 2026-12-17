@@ -1,5 +1,5 @@
 {
   "request": "manual-preflight",
-  "request_id": "cj-secret-name-fix-2026-12-17",
-  "note": "Rerun read-only CJ connection test after aligning worker secret name with CJ_API_TOKENS."
+  "request_id": "cj-product-schema-inspection-2026-12-17",
+  "note": "Run read-only CJ Product Search GraphQL schema inspection; no product records, clicks, staging, or publication."
 }
