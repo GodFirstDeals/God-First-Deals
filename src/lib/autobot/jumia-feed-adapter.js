@@ -1,3 +1,5 @@
+import { resolveAutobotCategory } from "./category-policy.js";
+
 const COUNTRY_CURRENCIES = Object.freeze({
   NG: "NGN",
 });
@@ -84,6 +86,8 @@ export function prepareJumiaFeedBatch(feed, options = {}) {
     if (externalProductId) seenIds.add(externalProductId);
 
     if (!nonEmptyText(row.title, 180)) rowErrors.push("title is required (max 180 characters).");
+    const canonicalCategory = resolveAutobotCategory(row.category);
+    if (!canonicalCategory) rowErrors.push("category is missing or not in the approved category catalogue; candidate held.");
     if (!httpsUrl(row.product_url)) rowErrors.push("product_url must be HTTPS.");
     if (!httpsUrl(row.affiliate_url)) rowErrors.push("affiliate_url must be HTTPS.");
     if (!nonEmptyText(row.currency, 3) || row.currency.toUpperCase() !== expectedCurrency) {
@@ -136,7 +140,7 @@ export function prepareJumiaFeedBatch(feed, options = {}) {
       externalProductId,
       title: row.title.trim(),
       description: nonEmptyText(row.description, 10000) ? row.description.trim() : null,
-      category: nonEmptyText(row.category, 120) ? row.category.trim() : null,
+      category: canonicalCategory,
       productUrl: row.product_url,
       affiliateUrl: row.affiliate_url,
       affiliateLinkStatus: "unchecked",

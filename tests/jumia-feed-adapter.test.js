@@ -15,6 +15,7 @@ function validFeed(overrides = {}) {
     records: [{
       external_product_id: "JUM-123",
       title: "USB-C charger",
+      category: "Consumer Electronics",
       description: "A USB-C charger supplied in the partner feed.",
       product_url: "https://www.jumia.com.ng/product/123",
       affiliate_url: "https://jmia.io/abc123",
@@ -145,4 +146,15 @@ test("accepts a feed with optional seller evidence absent but leaves it unverifi
   assert.equal(result.records[0].seller.rating, null);
   assert.deepEqual(result.records[0].seller.badges, []);
   assert.equal(result.records[0].seller.verificationStatus, "unverified");
+});
+
+test("canonicalises recognised categories and holds unknown categories", () => {
+  const recognised = prepareJumiaFeedBatch(validFeed(), { now: NOW });
+  assert.equal(recognised.records[0].category, "consumer-electronics");
+
+  const feed = validFeed();
+  feed.records[0].category = "miscellaneous";
+  const held = prepareJumiaFeedBatch(feed, { now: NOW });
+  assert.equal(held.preparedCount, 0);
+  assert.match((held.rejected?.[0]?.errors ?? []).join(" "), /approved category catalogue/);
 });
