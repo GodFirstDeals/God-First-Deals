@@ -1,5 +1,5 @@
 {
-  "request": "manual-preflight",
-  "request_id": "cj-product-schema-inspection-2026-12-17",
-  "note": "Run read-only CJ Product Search GraphQL schema inspection; no product records, clicks, staging, or publication."
+  "request": "verify-cj-import-route-safe-block",
+  "request_id": "cj-import-route-gate-verify-2026-12-17-01",
+  "note": "Verify the deployed CJ import preview route returns a safe block while no approved CJ connector/account exists. No product records, links, staging, or publication should occur."
 }
