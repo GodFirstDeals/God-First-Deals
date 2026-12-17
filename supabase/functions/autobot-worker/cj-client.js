@@ -21,10 +21,7 @@ async function cjFetch(url, init, fetchImpl, timeoutMs) {
   try {
     const response = await fetchImpl(url, { ...init, signal: controller.signal });
     const body = await response.text();
-    if (!response.ok) {
-      // Never include request headers or credential values in errors/logs.
-      throw new Error("CJ API returned HTTP " + response.status + ".");
-    }
+    if (!response.ok) throw new Error("CJ API returned HTTP " + response.status + ".");
     return body;
   } catch (error) {
     if (error?.name === "AbortError") throw new Error("CJ API request timed out.");
@@ -59,7 +56,7 @@ export async function getCjConnectionSummary({
     headers: { Authorization: "Bearer " + token, Accept: "application/xml" },
   }, fetchImpl, timeoutMs);
 
-  const advertiserBlocks = [...lookupXml.matchAll(/<advertiser>([\\s\\S]*?)<\\/advertiser>/g)];
+  const advertiserBlocks = [...lookupXml.matchAll(/<advertiser>([\s\S]*?)<\/advertiser>/g)];
   const advertisers = advertiserBlocks.map((match) => ({
     advertiserId: xmlText(match[1], "advertiser-id"),
     name: xmlText(match[1], "advertiser-name"),
@@ -67,7 +64,7 @@ export async function getCjConnectionSummary({
     accountStatus: xmlText(match[1], "account-status"),
     programUrl: xmlText(match[1], "program-url"),
   })).filter((item) =>
-    /^\\d+$/.test(item.advertiserId) &&
+    /^\d+$/.test(item.advertiserId) &&
     item.relationshipStatus === "joined" &&
     item.accountStatus.toLowerCase() === "active"
   );
@@ -87,24 +84,7 @@ export async function getCjConnectionSummary({
   }
 
   const partnerIds = advertisers.map((item) => '"' + item.advertiserId + '"').join(", ");
-  const query = `{
-    productFeeds(companyId: "${CJ_COMPANY_ID}", partnerIds: [${partnerIds}]) {
-      totalCount
-      count
-      resultList {
-        adId
-        feedName
-        advertiserId
-        productCount
-        advertiserCountry
-        lastUpdated
-        advertiserName
-        language
-        currency
-        sourceFeedType
-      }
-    }
-  }`;
+  const query = "{ productFeeds(companyId: \\"" + CJ_COMPANY_ID + "\\", partnerIds: [" + partnerIds + "]) { totalCount count resultList { adId feedName advertiserId productCount advertiserCountry lastUpdated advertiserName language currency sourceFeedType } } }";
 
   const graphqlBody = await cjFetch(CJ_GRAPHQL_URL, {
     method: "POST",
