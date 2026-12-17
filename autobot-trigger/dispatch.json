@@ -1,5 +1,5 @@
 {
   "request": "verify-cj-import-route-safe-block",
-  "request_id": "cj-import-route-gate-verify-2026-12-17-01",
+  "request_id": "cj-import-route-gate-verify-2026-12-17-02",
   "note": "Verify the deployed CJ import preview route returns a safe block while no approved CJ connector/account exists. No product records, links, staging, or publication should occur."
 }
