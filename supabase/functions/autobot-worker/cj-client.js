@@ -1,5 +1,6 @@
 const CJ_COMPANY_ID = "8148926";
 const CJ_PROPERTY_ID = "101953001";
+import { AUTOBOT_PRODUCT_CATEGORIES } from "../../../src/lib/autobot/category-policy.js";
 const CJ_GRAPHQL_URL = "https://ads.api.cj.com/query";
 const CJ_ADVERTISER_LOOKUP_URL = "https://advertiser-lookup.api.cj.com/v2/advertiser-lookup";
 
@@ -208,6 +209,235 @@ export async function inspectCjProductSearchSchema({ token, fetchImpl = fetch, t
     readOnly: true,
     productRecordsRequested: false,
     trackingClicksGenerated: false,
+    publicationPerformed: false,
+  };
+}
+
+
+const CJ_BLOCKED_PRODUCT_TERMS = [
+  /\\bweapon\\b/i, /\\bfirearm\\b/i, /\\bguns?\\b/i,
+  /\\bammunition\\b/i, /\\bknives?\\b/i, /\\bswitchblade\\b/i,
+  /\\btaser\\b/i, /\\bpepper spray\\b/i, /\\bexplosive\\b/i,
+  /\\bintoxicant\\b/i, /\\brecreational drugs?\\b/i,
+  /\\btobacco\\b/i, /\\bvape\\b/i, /\\bcigarette\\b/i,
+  /\\balcoholic beverage\\b/i, /\\bcasino\\b/i, /\\bsports betting\\b/i,
+];
+
+function requiredString(value, label) {
+  if (typeof value !== "string" || !value.trim()) throw new Error(label + " is required.");
+  return value.trim();
+}
+
+function safeHttpsUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeCategoryForProduct(product, categoryMap) {
+  const ids = Array.isArray(product.googleProductCategoryIds)
+    ? product.googleProductCategoryIds.map((value) => String(value))
+    : [];
+  const mapped = [...new Set(ids.map((id) => categoryMap[id]).filter((category) =>
+    AUTOBOT_PRODUCT_CATEGORIES.includes(category)
+  ))];
+  return mapped.length === 1 && ids.length === 1 ? mapped[0] : null;
+}
+
+function isSafeOrdinaryConsumerProduct(product) {
+  const searchable = [product.title, product.description, product.catalogName].filter(Boolean).join(" ");
+  return !CJ_BLOCKED_PRODUCT_TERMS.some((pattern) => pattern.test(searchable));
+}
+
+function moneyValue(value) {
+  if (value && typeof value === "object") {
+    const amount = Number(value.amount);
+    const currency = String(value.currency ?? "").toUpperCase();
+    return Number.isFinite(amount) && amount > 0 && /^[A-Z]{3}$/.test(currency)
+      ? { amount, currency }
+      : null;
+  }
+  return null;
+}
+
+/**
+ * Retrieves one bounded page from an explicitly selected, joined CJ feed and
+ * requests the publisher's product-specific click URL in the same product
+ * result. It never follows the click URL, so it cannot create a tracking click.
+ *
+ * categoryMap must map the feed's Google taxonomy IDs to canonical categories
+ * from the site's category policy. Unknown or ambiguous categories are held.
+ * Product and seller ratings, image rights, delivery, taxes and import terms
+ * are not supplied by this API response and remain unverified.
+ *
+ * @param {{ token?: string, feedId: string, advertiserId: string, targetCountry: string,
+ *   allowedGoogleCategoryIds: number[], categoryMap: Record<string,string>,
+ *   limit?: number, offset?: number, fetchImpl?: typeof fetch, timeoutMs?: number }} options
+ */
+export async function importCjProductFeedPage({
+  token,
+  feedId,
+  advertiserId,
+  targetCountry,
+  allowedGoogleCategoryIds,
+  categoryMap,
+  limit = 50,
+  offset = 0,
+  fetchImpl = fetch,
+  timeoutMs = 20000,
+} = {}) {
+  if (typeof token !== "string" || !token.trim()) {
+    throw new Error("CJ_API_TOKENS is not configured in the Edge Function environment.");
+  }
+  const selectedFeed = requiredString(String(feedId ?? ""), "Approved CJ feed ID");
+  const selectedAdvertiser = requiredString(String(advertiserId ?? ""), "Joined CJ advertiser ID");
+  const country = requiredString(String(targetCountry ?? ""), "Target country").toUpperCase();
+  if (!/^\\d+$/.test(selectedFeed) || !/^\\d+$/.test(selectedAdvertiser)) {
+    throw new Error("CJ feed and advertiser IDs must be numeric identifiers.");
+  }
+  if (!/^[A-Z]{2}$/.test(country)) throw new Error("Target country must be an ISO alpha-2 code.");
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new Error("CJ import page limit must be between 1 and 50.");
+  }
+  if (!Number.isInteger(offset) || offset < 0 || offset > 10000) {
+    throw new Error("CJ import offset must be between 0 and 10000.");
+  }
+  if (!Array.isArray(allowedGoogleCategoryIds) || allowedGoogleCategoryIds.length === 0 ||
+      allowedGoogleCategoryIds.some((id) => !Number.isSafeInteger(Number(id)) || Number(id) < 0)) {
+    throw new Error("At least one approved Google product taxonomy ID is required; unfiltered CJ imports are disabled.");
+  }
+  if (!categoryMap || typeof categoryMap !== "object" || Array.isArray(categoryMap)) {
+    throw new Error("An explicit Google taxonomy ID to approved site-category map is required.");
+  }
+  for (const id of allowedGoogleCategoryIds) {
+    if (!AUTOBOT_PRODUCT_CATEGORIES.includes(categoryMap[String(id)])) {
+      throw new Error("Every selected Google taxonomy ID must map to an approved site category.");
+    }
+  }
+
+  const categoryIds = [...new Set(allowedGoogleCategoryIds.map(Number))];
+  const query = 'query { products(companyId: "' + CJ_COMPANY_ID +
+    '", adIds: ["' + selectedFeed + '"], targetCountry: "' + country +
+    '", googleProductCategoryIds: [' + categoryIds.join(",") +
+    '], limit: ' + limit + ', offset: ' + offset + ') {' +
+    ' totalCount count resultList {' +
+    ' id adId advertiserId advertiserName title description brand catalogName' +
+    ' imageLink additionalImageLink lastUpdated targetCountry serviceableAreas' +
+    ' availability googleProductCategoryIds price { amount currency }' +
+    ' salePrice { amount currency } linkCode(pid: "' + CJ_PROPERTY_ID + '") { clickUrl }' +
+    ' } } }';
+
+  const body = await cjFetch(CJ_GRAPHQL_URL, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({ query }),
+  }, fetchImpl, timeoutMs);
+
+  let parsed;
+  try { parsed = JSON.parse(body); } catch {
+    throw new Error("CJ product search returned an unreadable response.");
+  }
+  if (Array.isArray(parsed.errors) && parsed.errors.length) {
+    throw new Error("CJ rejected the product search or product-specific link query.");
+  }
+  const result = parsed?.data?.products;
+  if (!result || !Array.isArray(result.resultList)) {
+    throw new Error("CJ product search did not return a product result list.");
+  }
+  const count = Number(result.count ?? result.resultList.length);
+  const totalCount = Number(result.totalCount ?? count);
+  if (!Number.isInteger(count) || count < 0 || count > limit ||
+      !Number.isInteger(totalCount) || totalCount < count) {
+    throw new Error("CJ product search returned inconsistent pagination metadata.");
+  }
+
+  const candidates = result.resultList.map((product) => {
+    const reasons = [];
+    const id = String(product.id ?? "");
+    const productFeedId = String(product.adId ?? "");
+    const productAdvertiserId = String(product.advertiserId ?? "");
+    const category = safeCategoryForProduct(product, categoryMap);
+    const price = moneyValue(product.price);
+    const salePrice = moneyValue(product.salePrice);
+    const imageUrl = safeHttpsUrl(product.imageLink);
+    const affiliateUrl = safeHttpsUrl(product.linkCode?.clickUrl);
+    const countryAreas = Array.isArray(product.serviceableAreas)
+      ? product.serviceableAreas.map((value) => String(value).toUpperCase())
+      : [];
+
+    if (!/^\\d+$/.test(id)) reasons.push("Missing CJ product ID.");
+    if (productFeedId !== selectedFeed || productAdvertiserId !== selectedAdvertiser) {
+      reasons.push("Product does not match the selected joined advertiser feed.");
+    }
+    if (!category) reasons.push("Product category is unknown or ambiguous and requires manual taxonomy mapping.");
+    if (!isSafeOrdinaryConsumerProduct(product)) reasons.push("Product description requires safety review.");
+    if (!String(product.title ?? "").trim()) reasons.push("Product title is missing.");
+    if (!String(product.description ?? "").trim()) reasons.push("Source description is missing.");
+    if (!imageUrl) reasons.push("No valid HTTPS primary image is available.");
+    if (!price || price.currency !== String(product.price?.currency ?? "").toUpperCase()) {
+      reasons.push("Source price or currency is invalid.");
+    }
+    if (!affiliateUrl) reasons.push("CJ did not return a valid HTTPS product-specific affiliate URL.");
+    if (String(product.targetCountry ?? "").toUpperCase() !== country) {
+      reasons.push("CJ product target country does not match the requested destination.");
+    }
+    if (countryAreas.length && !countryAreas.includes(country)) {
+      reasons.push("CJ serviceable areas do not include the requested destination.");
+    }
+    if (product.isDeleted === true) reasons.push("CJ product is marked deleted.");
+
+    return {
+      externalProductId: id,
+      feedId: productFeedId,
+      advertiserId: productAdvertiserId,
+      advertiserName: String(product.advertiserName ?? ""),
+      title: String(product.title ?? ""),
+      description: String(product.description ?? ""),
+      brand: product.brand ? String(product.brand) : null,
+      category,
+      price,
+      salePrice: salePrice && salePrice.currency === price?.currency ? salePrice : null,
+      imageUrl,
+      additionalImageUrls: Array.isArray(product.additionalImageLink)
+        ? product.additionalImageLink.map(safeHttpsUrl).filter(Boolean)
+        : [],
+      productUrl: safeHttpsUrl(product.link),
+      affiliateUrl,
+      targetCountry: country,
+      serviceableAreas: countryAreas,
+      sourceLastUpdated: product.lastUpdated ?? null,
+      sourceAvailability: product.availability ?? null,
+      sourceFeedType: "CJ Product Feed API",
+      sourceEvidenceStatus: "unverified",
+      affiliateLinkStatus: affiliateUrl ? "generated_unverified" : "missing",
+      qualityEvidenceStatus: "missing",
+      countryEvidenceStatus: "incomplete",
+      stageStatus: reasons.length ? "held" : "awaiting_independent_evidence",
+      holdReasons: reasons,
+      publishable: false,
+    };
+  });
+
+  return {
+    status: "product_page_imported",
+    feedId: selectedFeed,
+    advertiserId: selectedAdvertiser,
+    targetCountry: country,
+    count,
+    totalCount,
+    offset,
+    candidates,
+    heldCount: candidates.filter((item) => item.stageStatus === "held").length,
+    awaitingEvidenceCount: candidates.filter((item) => item.stageStatus === "awaiting_independent_evidence").length,
+    trackingClicksGenerated: false,
+    databaseWritesPerformed: false,
     publicationPerformed: false,
   };
 }
