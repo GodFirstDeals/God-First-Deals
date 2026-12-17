@@ -49,13 +49,19 @@ export async function getCjConnectionSummary({
   const lookupUrl = new URL(CJ_ADVERTISER_LOOKUP_URL);
   lookupUrl.searchParams.set("requestor-cid", CJ_COMPANY_ID);
   lookupUrl.searchParams.set("advertiser-ids", "joined");
-  lookupUrl.searchParams.set("records-per-page", "100");
-  lookupUrl.searchParams.set("page-number", "1");
 
   const lookupXml = await cjFetch(lookupUrl.toString(), {
     method: "GET",
     headers: { Authorization: "Bearer " + token, Accept: "application/xml" },
   }, fetchImpl, timeoutMs);
+
+  const advertiserPage = lookupXml.match(/<advertisers\b([^>]*)>/i);
+  if (!advertiserPage) throw new Error("CJ Advertiser Lookup API returned an unexpected response.");
+  const matched = Number(advertiserPage[1].match(/total-matched="(\d+)"/i)?.[1] ?? 0);
+  const returned = Number(advertiserPage[1].match(/records-returned="(\d+)"/i)?.[1] ?? 0);
+  if (matched > returned) {
+    throw new Error("CJ advertiser lookup returned only a partial page; complete pagination is required.");
+  }
 
   const advertiserBlocks = [...lookupXml.matchAll(/<advertiser>([\s\S]*?)<\/advertiser>/g)];
   const advertisers = advertiserBlocks.map((match) => ({
