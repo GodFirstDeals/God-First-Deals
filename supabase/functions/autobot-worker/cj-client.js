@@ -36,6 +36,7 @@ async function cjFetch(url, init, fetchImpl, timeoutMs) {
  * summaries only for those joined advertiser CIDs. It does not fetch products,
  * create affiliate links, write to Supabase, or publish anything.
  */
+/** @param {{ token?: string, fetchImpl?: typeof fetch, timeoutMs?: number }} options */
 export async function getCjConnectionSummary({
   token,
   fetchImpl = fetch,
