@@ -43,7 +43,7 @@ export async function getCjConnectionSummary({
   timeoutMs = 15000,
 } = {}) {
   if (typeof token !== "string" || !token.trim()) {
-    throw new Error("CJ_API_TOKEN is not configured in the Edge Function environment.");
+    throw new Error("CJ_API_TOKENS is not configured in the Edge Function environment.");
   }
 
   const lookupUrl = new URL(CJ_ADVERTISER_LOOKUP_URL);
