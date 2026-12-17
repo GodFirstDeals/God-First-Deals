@@ -288,7 +288,7 @@ export async function importCjProductFeedPage({
   offset = 0,
   fetchImpl = fetch,
   timeoutMs = 20000,
-} = {}) {
+}) {
   if (typeof token !== "string" || !token.trim()) {
     throw new Error("CJ_API_TOKENS is not configured in the Edge Function environment.");
   }
