@@ -146,3 +146,67 @@ export async function getCjConnectionSummary({
     publicationPerformed: false,
   };
 }
+
+
+function unwrapGraphqlType(type) {
+  let current = type;
+  while (current && !current.name && current.ofType) current = current.ofType;
+  return current?.name ?? null;
+}
+
+/**
+ * Read-only GraphQL schema inspection. It returns only schema field names and
+ * argument names; it never requests product records or creates tracking clicks.
+ */
+export async function inspectCjProductSearchSchema({ token, fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+  if (typeof token !== "string" || !token.trim()) {
+    throw new Error("CJ_API_TOKENS is not configured in the Edge Function environment.");
+  }
+  const typeRef = "kind name ofType { kind name ofType { kind name ofType { kind name } } }";
+  const rootQuery = "query { __schema { queryType { name fields { name args { name type { " + typeRef + " } } type { " + typeRef + " } } } } }";
+  const post = async (query) => {
+    const body = await cjFetch(CJ_GRAPHQL_URL, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query }),
+    }, fetchImpl, timeoutMs);
+    let parsed;
+    try { parsed = JSON.parse(body); } catch { throw new Error("CJ GraphQL schema response was unreadable."); }
+    if (Array.isArray(parsed.errors) && parsed.errors.length) {
+      throw new Error("CJ GraphQL schema inspection was rejected by the API.");
+    }
+    return parsed.data;
+  };
+  const root = await post(rootQuery);
+  const queryType = root?.__schema?.queryType;
+  if (!queryType?.name || !Array.isArray(queryType.fields)) {
+    throw new Error("CJ GraphQL schema did not expose its query type.");
+  }
+  const productField = queryType.fields.find((field) => field.name === "products");
+  if (!productField) throw new Error("CJ Product Search API does not expose the documented products query.");
+  const resultTypeName = unwrapGraphqlType(productField.type);
+  const resultType = resultTypeName ? await post('query { __type(name: "' + resultTypeName + '") { name fields { name type { ' + typeRef + ' } } } }') : null;
+  const resultList = resultType?.__type?.fields?.find((field) => field.name === "resultList");
+  const productTypeName = resultList ? unwrapGraphqlType(resultList.type) : null;
+  const productType = productTypeName ? await post('query { __type(name: "' + productTypeName + '") { name fields { name type { ' + typeRef + ' } } } }') : null;
+  const linkField = productType?.__type?.fields?.find((field) => field.name === "linkCode");
+  const linkTypeName = linkField ? unwrapGraphqlType(linkField.type) : null;
+  const linkType = linkTypeName ? await post('query { __type(name: "' + linkTypeName + '") { name fields { name type { ' + typeRef + ' } } } }') : null;
+  return {
+    status: "schema_inspected",
+    endpoint: CJ_GRAPHQL_URL,
+    queryType: queryType.name,
+    productsArguments: productField.args.map((arg) => ({ name: arg.name, type: unwrapGraphqlType(arg.type) })),
+    resultType: resultTypeName,
+    resultFields: (resultType?.__type?.fields ?? []).map((field) => field.name),
+    productType: productTypeName,
+    productFields: (productType?.__type?.fields ?? []).map((field) => field.name),
+    linkCodeArguments: linkField?.args?.map((arg) => ({ name: arg.name, type: unwrapGraphqlType(arg.type) })) ?? [],
+    linkCodeType: linkTypeName,
+    linkCodeFields: (linkType?.__type?.fields ?? []).map((field) => field.name),
+    readOnly: true,
+    productRecordsRequested: false,
+    trackingClicksGenerated: false,
+    publicationPerformed: false,
+  };
+}
