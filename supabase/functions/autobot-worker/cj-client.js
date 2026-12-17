@@ -220,7 +220,7 @@ const CJ_BLOCKED_PRODUCT_TERMS = [
   /\\btaser\\b/i, /\\bpepper spray\\b/i, /\\bexplosive\\b/i,
   /\\bintoxicant\\b/i, /\\brecreational drugs?\\b/i,
   /\\btobacco\\b/i, /\\bvape\\b/i, /\\bcigarette\\b/i,
-  /\\balcoholic beverage\\b/i, /\\bcasino\\b/i, /\\bsports betting\\b/i,
+  /\\balcoholic beverage\\b/i, /\\bcasino\\b/i, /\\bsports betting\\b/i, /\\brestricted item\\b/i,
 ];
 
 function requiredString(value, label) {
@@ -326,7 +326,7 @@ export async function importCjProductFeedPage({
     ' totalCount count resultList {' +
     ' id adId advertiserId advertiserName title description brand catalogName' +
     ' imageLink additionalImageLink lastUpdated targetCountry serviceableAreas' +
-    ' availability googleProductCategoryIds price { amount currency }' +
+    ' availability isDeleted googleProductCategoryIds price { amount currency }' +
     ' salePrice { amount currency } linkCode(pid: "' + CJ_PROPERTY_ID + '") { clickUrl }' +
     ' } } }';
 
