@@ -95,6 +95,10 @@ Deno.serve(async (req: Request) => {
     return json({ error: "CJ account/feed verification failed: " + String(error?.message ?? error).slice(0, 180) }, 502);
   }
 
+  if (summary.companyId !== publisherCid) {
+    return json({ error: "The connected CJ publisher account does not match the configured publisher CID.", connectorActivationPerformed: false }, 409);
+  }
+
   const advertiser = (summary.advertisers ?? []).find((item: any) => item.advertiserId === advertiserId);
   const feed = (summary.feeds ?? []).find((item: any) =>
     item.feedId === feedId && item.advertiserId === advertiserId
