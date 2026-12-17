@@ -27,6 +27,30 @@ jobs:
             echo "Scheduler secret is present."
           fi
 
+      - name: Run read-only CJ connection test (manual dispatch only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
+        run: |
+          if [ -z "$AUTOBOT_CRON_SECRET" ]; then
+            echo "::error::AUTOBOT_CRON_SECRET is not configured."
+            exit 1
+          fi
+          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" \
+            --data '{"jobType":"cj_connection_test"}' \
+            "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
+          STATUS="$(printf '%s\n' "$RESPONSE" | tail -n 1)"
+          BODY="$(printf '%s\n' "$RESPONSE" | sed '$d')"
+          printf '%s\n' "$BODY"
+          if [ "$STATUS" != "200" ]; then
+            echo "::error::CJ read-only connection test returned HTTP $STATUS."
+            exit 1
+          fi
+          echo "CJ read-only connection test succeeded. No products were imported or published."
+
       - name: Invoke six-hour price refresh preflight
         env:
           AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
