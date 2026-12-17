@@ -402,6 +402,7 @@ import CJConnectorRegistration from "../../components/admin/CJConnectorRegistrat
       await loadTranslationProducts();
       await loadTranslationJobs();
       showDashboard();
+      window.dispatchEvent(new Event("godfirstdeals:admin-ready"));
       message(loginMessage, "");
     } catch (error) {
       await supabase.auth.signOut();
@@ -450,6 +451,7 @@ import CJConnectorRegistration from "../../components/admin/CJConnectorRegistrat
       await loadTranslationProducts();
       await loadTranslationJobs();
       showDashboard();
+      window.dispatchEvent(new Event("godfirstdeals:admin-ready"));
     } else {
       showLogin();
     }
