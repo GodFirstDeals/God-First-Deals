@@ -53,12 +53,16 @@
       list.append(empty);
     }
   }
+  let loading = false;
   async function load() {
-    if (!root || !form) return;
+    if (!root || !form || loading) return;
+    loading = true;
+    root.removeAttribute("hidden");
     const { data, error } = await supabase.functions.invoke("autobot-admin-connectors", { body: { action: "list" } });
     if (error || data?.error) {
       secretStatus.textContent = data?.error || "Administrator access is required to load connector setup.";
       secretStatus.classList.add("error");
+      loading = false;
       return;
     }
     secretStatus.textContent = data.credentialConfigured
@@ -80,7 +84,9 @@
     if (submit) submit.disabled = !data.credentialConfigured || !data.programs?.length;
     renderRequests(data.requests);
     root.removeAttribute("hidden");
+    loading = false;
   }
+  window.addEventListener("godfirstdeals:admin-ready", () => { void load(); });
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (submit) submit.disabled = true;
