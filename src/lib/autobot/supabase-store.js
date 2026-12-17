@@ -146,6 +146,28 @@ export function createSupabaseAutobotStore({
       return { code: data.code, currency: data.currency_code, locale: data.default_locale };
     },
 
+    async findExistingProductBySource({ programId, externalProductId }) {
+      if (!programId || !externalProductId) throw new Error("Affiliate programme and external marketplace product IDs are required.");
+      const { data, error } = await db.from("product_source_evidence")
+        .select("product_id").eq("affiliate_program_id", programId)
+        .eq("external_product_id", externalProductId).eq("verification_status", "verified").limit(20);
+      if (error) throw new Error("Could not check existing catalogue identity: " + error.message);
+      const ids = [...new Set((data ?? []).map((row) => row.product_id).filter(Boolean))];
+      if (ids.length > 1) throw new Error("Marketplace identity matches multiple catalogue products; manual deduplication is required.");
+      return ids[0] ?? null;
+    },
+
+    async extendExistingProductCountryOffer({ stagingId, productId, payload }) {
+      if (!stagingId || !productId || !payload || typeof payload !== "object" || Array.isArray(payload)) {
+        throw new Error("Staging ID, existing product ID and structured country-offer evidence are required.");
+      }
+      const { data, error } = await db.rpc("extend_autobot_staged_country_offer", {
+        p_staging_id: stagingId, p_product_id: productId, p_payload: payload,
+      });
+      if (error) throw new Error("Existing-product country-offer extension failed: " + error.message);
+      return data;
+    },
+
     async importStagedCandidate({ stagingId, payload }) {
       if (typeof stagingId !== "string" || !stagingId.trim()) {
         throw new Error("A staging candidate ID is required.");
