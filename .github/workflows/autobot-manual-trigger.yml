@@ -1,0 +1,78 @@
+name: God First Deals autobot remote trigger
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "autobot-trigger/dispatch.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: god-first-deals-autobot-schedule
+  cancel-in-progress: false
+
+jobs:
+  remote-trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify scheduler secret
+        env:
+          AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
+        run: |
+          if [ -z "$AUTOBOT_CRON_SECRET" ]; then
+            echo "::error::AUTOBOT_CRON_SECRET is not configured. No worker request was sent."
+            exit 1
+          fi
+          echo "Scheduler secret is present."
+
+      - name: Run read-only CJ connection test
+        env:
+          AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
+        run: |
+          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' --request POST --header 'Content-Type: application/json' --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" --data '{"jobType":"cj_connection_test"}' "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
+          STATUS="$(printf '%s\n' "$RESPONSE" | tail -n 1)"
+          BODY="$(printf '%s\n' "$RESPONSE" | sed '$d')"
+          printf '%s\n' "$BODY"
+          if [ "$STATUS" != "200" ]; then
+            echo "::error::CJ read-only connection test returned HTTP $STATUS."
+            exit 1
+          fi
+          echo "CJ read-only connection test succeeded. No products were imported or published."
+
+      - name: Invoke six-hour price refresh preflight
+        env:
+          AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
+        run: |
+          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' --request POST --header 'Content-Type: application/json' --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" --data '{"jobType":"price_refresh"}' "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
+          STATUS="$(printf '%s\n' "$RESPONSE" | tail -n 1)"
+          BODY="$(printf '%s\n' "$RESPONSE" | sed '$d')"
+          printf '%s\n' "$BODY"
+          if [ "$STATUS" = "409" ] || [ "$STATUS" = "202" ]; then
+            echo "Preflight safely blocked/disabled (HTTP $STATUS)."
+          elif [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 300 ]; then
+            echo "Worker returned successful HTTP $STATUS."
+          else
+            echo "::error::Worker returned HTTP $STATUS."
+            exit 1
+          fi
+
+      - name: Invoke sourcing preflight
+        env:
+          AUTOBOT_CRON_SECRET: ${{ secrets.AUTOBOT_CRON_SECRET }}
+        run: |
+          RESPONSE="$(curl --silent --show-error --write-out '\n%{http_code}' --request POST --header 'Content-Type: application/json' --header "x-autobot-secret: $AUTOBOT_CRON_SECRET" --data '{"jobType":"sourcing"}' "https://ybflsliinifropaqpzqw.supabase.co/functions/v1/autobot-worker")"
+          STATUS="$(printf '%s\n' "$RESPONSE" | tail -n 1)"
+          BODY="$(printf '%s\n' "$RESPONSE" | sed '$d')"
+          printf '%s\n' "$BODY"
+          if [ "$STATUS" = "409" ] || [ "$STATUS" = "202" ]; then
+            echo "Preflight safely blocked/disabled (HTTP $STATUS)."
+          elif [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 300 ]; then
+            echo "Worker returned successful HTTP $STATUS."
+          else
+            echo "::error::Worker returned HTTP $STATUS."
+            exit 1
+          fi
