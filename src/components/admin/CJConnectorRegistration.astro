@@ -42,7 +42,10 @@
       const title = document.createElement("strong");
       title.textContent = request.advertiser_name + " · " + request.feed_name;
       const detail = document.createElement("small");
-      detail.textContent = "Feed " + request.feed_id + " · " + request.destination_country_code + " · " + request.status.replaceAll("_"," ") + " · " + new Date(request.created_at).toLocaleString();
+      const marketCodes = Array.isArray(request.verification?.destinationCountryCodes)
+        ? request.verification.destinationCountryCodes
+        : [request.destination_country_code];
+      detail.textContent = "Feed " + request.feed_id + " · Markets: " + marketCodes.join(", ") + " · " + request.status.replaceAll("_"," ") + " · " + new Date(request.created_at).toLocaleString();
       card.append(title, detail);
       list.append(card);
     }
