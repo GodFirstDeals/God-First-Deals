@@ -48,6 +48,10 @@ export function resolveVerifiedAdvertiserAllowlist({ terms, activeCountryCodes, 
 
 /** Apply the shared two-gate resolver to one product and one shopper country. */
 export function evaluateNetworkProductCountry({ terms, productEvidence, countryCode, now = Date.now() }) {
+  const evidenceCountry = productEvidence?.country_code ?? productEvidence?.countryCode;
+  if (typeof countryCode !== "string" || evidenceCountry !== countryCode.toUpperCase()) {
+    return { allowed: false, reason: "product_service_area_country_mismatch_or_missing" };
+  }
   return evaluateAdvertiserCountryAvailability({
     terms,
     serviceArea: productEvidence,
