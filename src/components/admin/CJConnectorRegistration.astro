@@ -3,7 +3,7 @@
 <section id="cj-connector-registration" class="panel cj-registration" aria-labelledby="cj-registration-title" hidden>
   <div class="cj-heading">
     <div><span class="eyebrow">CJ AFFILIATE · SECURE SETUP</span><h2 id="cj-registration-title">Register a CJ feed</h2>
-      <p>Verify a joined advertiser and its feed, then save a connector request for review. The API token remains in Supabase secrets.</p></div>
+      <p>Choose any active market country, then verify a joined advertiser and its feed. Products will only be shown to shoppers in countries where availability is independently verified. The API token remains in Supabase secrets.</p></div>
       <span class="cj-pill">NOT ACTIVE</span>
   </div>
   <p id="cj-secret-status" class="cj-note" role="status" aria-live="polite">Checking secure connection…</p>
@@ -11,7 +11,7 @@
     <label>Joined CJ advertiser programme<select id="cj-program" required><option value="">Loading programmes…</option></select></label>
     <label>Joined CJ advertiser<select id="cj-advertiser-id" required><option value="">Loading joined advertisers…</option></select></label>
     <label>Verified product feed<select id="cj-feed-id" required><option value="">Choose an advertiser first</option></select></label>
-    <label>Destination country<select id="cj-country" required><option value="NG">Nigeria (NG)</option><option value="US">United States (US)</option><option value="GB">United Kingdom (GB)</option><option value="CA">Canada (CA)</option><option value="AU">Australia (AU)</option><option value="DE">Germany (DE)</option><option value="FR">France (FR)</option><option value="IT">Italy (IT)</option><option value="ES">Spain (ES)</option></select></label>
+    <label>Market country<select id="cj-country" required><option value="">Loading active countries…</option></select></label>
     <button class="cj-submit" type="submit">Verify and submit request</button>
   </form>
   <p id="cj-registration-message" class="cj-note" role="status" aria-live="polite"></p>
@@ -68,6 +68,21 @@
     secretStatus.textContent = data.credentialConfigured
       ? "CJ_API_TOKENS is configured in Supabase secrets. Its value is never displayed."
       : "CJ_API_TOKENS is not configured in Supabase secrets. Requests cannot be verified yet.";
+    const countrySelect = document.querySelector("#cj-country") as HTMLSelectElement;
+    countrySelect.replaceChildren();
+    for (const country of data.countries ?? []) {
+      const option = document.createElement("option");
+      option.value = country.code;
+      option.textContent = country.name + " (" + country.code + ") · " + country.currency_code;
+      countrySelect.append(option);
+    }
+    if ([...countrySelect.options].some((option) => option.value === "NG")) countrySelect.value = "NG";
+    if (!countrySelect.options.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No active countries configured";
+      countrySelect.append(option);
+    }
     const advertiserSelect = document.querySelector("#cj-advertiser-id") as HTMLSelectElement;
     const feedSelect = document.querySelector("#cj-feed-id") as HTMLSelectElement;
     const refreshSubmitState = () => {
