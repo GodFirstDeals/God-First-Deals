@@ -397,7 +397,9 @@ export async function importCjProductFeedPage({
     if (String(product.targetCountry ?? "").toUpperCase() !== country) {
       reasons.push("CJ product target country does not match the requested destination.");
     }
-    if (countryAreas.length && !countryAreas.includes(country)) {
+    if (!countryAreas.length) {
+      reasons.push("CJ feed does not provide product-specific serviceable areas for this destination.");
+    } else if (!countryAreas.includes(country)) {
       reasons.push("CJ serviceable areas do not include the requested destination.");
     }
     if (product.isDeleted === true) reasons.push("CJ product is marked deleted.");
