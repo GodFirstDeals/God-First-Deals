@@ -3,7 +3,7 @@
 <section id="cj-connector-registration" class="panel cj-registration" aria-labelledby="cj-registration-title" hidden>
   <div class="cj-heading">
     <div><span class="eyebrow">CJ AFFILIATE · SECURE SETUP</span><h2 id="cj-registration-title">Register a CJ feed</h2>
-      <p>Choose any active market country, then verify a joined advertiser and its feed. Products will only be shown to shoppers in countries where availability is independently verified. The API token remains in Supabase secrets.</p></div>
+      <p>Verify a joined advertiser and its feed. Registration automatically uses the advertiser's complete, current verified country allowlist—not your own shopping country. Products are shown only where product-level delivery is also verified. The API token remains in Supabase secrets.</p></div>
       <span class="cj-pill">NOT ACTIVE</span>
   </div>
   <p id="cj-secret-status" class="cj-note" role="status" aria-live="polite">Checking secure connection…</p>
@@ -11,14 +11,14 @@
     <label>Joined CJ advertiser programme<select id="cj-program" required><option value="">Loading programmes…</option></select></label>
     <label>Joined CJ advertiser<select id="cj-advertiser-id" required><option value="">Loading joined advertisers…</option></select></label>
     <label>Verified product feed<select id="cj-feed-id" required><option value="">Choose an advertiser first</option></select></label>
-    <label>Market country<select id="cj-country" required><option value="">Loading active countries…</option></select></label>
-    <button class="cj-submit" type="submit">Verify and submit request</button>
+    <div class="cj-market-summary" aria-live="polite"><strong>Advertiser-approved markets</strong><span id="cj-market-countries">Choose an advertiser programme to load its verified country allowlist.</span></div>
+    <button class="cj-submit" type="submit">Verify full country allowlist and submit</button>
   </form>
   <p id="cj-registration-message" class="cj-note" role="status" aria-live="polite"></p>
   <div id="cj-registration-list" class="cj-list"></div>
 </section>
 <style>
-.cj-registration{margin-top:24px}.cj-heading{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cj-heading h2{font:400 29px/1.1 Georgia,serif;color:#18372f;margin:8px 0 10px}.cj-heading p,.cj-note{font-size:12px;line-height:1.7;color:#718078;max-width:700px}.cj-pill{border:1px solid #e7d9b9;padding:8px 10px;color:#8b6725;font-size:9px;font-weight:800;white-space:nowrap}.cj-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;background:#f7f8f4;border:1px solid #e7ebe4}.cj-form label{display:grid;gap:6px;font-size:10px;font-weight:750;color:#43584b}.cj-form input,.cj-form select{height:43px;width:100%;min-width:0;border:1px solid #dfe5dc;background:#fff;padding:0 10px;border-radius:3px;color:#203a30}.cj-submit{min-height:44px;background:#173d33;border:0;border-radius:3px;color:#fff;font-size:11px;font-weight:750;cursor:pointer}.cj-submit:disabled{opacity:.6}.cj-list{display:grid;gap:9px;margin-top:15px}.cj-request{border:1px solid #e7ebe4;padding:13px}.cj-request strong{display:block;color:#1b3b30;font-size:12px}.cj-request small{display:block;color:#7a877d;font-size:10px;line-height:1.6;margin-top:4px}.cj-note.error{color:#a14f3d}.cj-note.success{color:#356346}@media(max-width:600px){.cj-heading{display:block}.cj-pill{display:inline-block;margin:8px 0}.cj-form{grid-template-columns:1fr}}
+.cj-registration{margin-top:24px}.cj-heading{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cj-heading h2{font:400 29px/1.1 Georgia,serif;color:#18372f;margin:8px 0 10px}.cj-heading p,.cj-note{font-size:12px;line-height:1.7;color:#718078;max-width:700px}.cj-pill{border:1px solid #e7d9b9;padding:8px 10px;color:#8b6725;font-size:9px;font-weight:800;white-space:nowrap}.cj-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;background:#f7f8f4;border:1px solid #e7ebe4}.cj-form label{display:grid;gap:6px;font-size:10px;font-weight:750;color:#43584b}.cj-form input,.cj-form select{height:43px;width:100%;min-width:0;border:1px solid #dfe5dc;background:#fff;padding:0 10px;border-radius:3px;color:#203a30}.cj-submit{min-height:44px;background:#173d33;border:0;border-radius:3px;color:#fff;font-size:11px;font-weight:750;cursor:pointer}.cj-submit:disabled{opacity:.6}.cj-list{display:grid;gap:9px;margin-top:15px}.cj-market-summary{grid-column:1/-1;display:grid;gap:6px;padding:12px;background:#fff;border:1px solid #e7ebe4;color:#43584b;font-size:11px}.cj-market-summary span{line-height:1.7;color:#718078}.cj-request{border:1px solid #e7ebe4;padding:13px}.cj-request strong{display:block;color:#1b3b30;font-size:12px}.cj-request small{display:block;color:#7a877d;font-size:10px;line-height:1.6;margin-top:4px}.cj-note.error{color:#a14f3d}.cj-note.success{color:#356346}@media(max-width:600px){.cj-heading{display:block}.cj-pill{display:inline-block;margin:8px 0}.cj-form{grid-template-columns:1fr}}
 </style>
 <script>
   import { supabase } from "../../lib/supabase";
@@ -68,21 +68,7 @@
     secretStatus.textContent = data.credentialConfigured
       ? "CJ_API_TOKENS is configured in Supabase secrets. Its value is never displayed."
       : "CJ_API_TOKENS is not configured in Supabase secrets. Requests cannot be verified yet.";
-    const countrySelect = document.querySelector("#cj-country") as HTMLSelectElement;
-    countrySelect.replaceChildren();
-    for (const country of data.countries ?? []) {
-      const option = document.createElement("option");
-      option.value = country.code;
-      option.textContent = country.name + " (" + country.code + ") · " + country.currency_code;
-      countrySelect.append(option);
-    }
-    if ([...countrySelect.options].some((option) => option.value === "NG")) countrySelect.value = "NG";
-    if (!countrySelect.options.length) {
-      const option = document.createElement("option");
-      option.value = "";
-      option.textContent = "No active countries configured";
-      countrySelect.append(option);
-    }
+    const marketCountries = document.querySelector("#cj-market-countries") as HTMLElement;
     const advertiserSelect = document.querySelector("#cj-advertiser-id") as HTMLSelectElement;
     const feedSelect = document.querySelector("#cj-feed-id") as HTMLSelectElement;
     const refreshSubmitState = () => {
@@ -108,6 +94,13 @@
           ? "No exact active programme match — mapping review required"
           : "Choose a joined advertiser first";
         programSelect.append(option);
+        marketCountries.textContent = "No verified country allowlist can be shown until the exact advertiser programme is mapped.";
+      } else {
+        const programme = matches[0];
+        const marketCodes = programme.serviceable_country_codes;
+        marketCountries.textContent = Array.isArray(marketCodes) && marketCodes.length
+          ? marketCodes.join(", ")
+          : "Country terms need verification before registration.";
       }
       refreshSubmitState();
     };
@@ -166,7 +159,6 @@
       programId: programSelect.value,
       advertiserId: (document.querySelector("#cj-advertiser-id") as HTMLSelectElement).value,
       feedId: (document.querySelector("#cj-feed-id") as HTMLSelectElement).value,
-      countryCode: (document.querySelector("#cj-country") as HTMLSelectElement).value,
     };
     try {
       const { data, error } = await supabase.functions.invoke("autobot-admin-connectors", { body: payload });
