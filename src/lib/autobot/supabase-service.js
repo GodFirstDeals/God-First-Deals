@@ -1,5 +1,6 @@
 import { md5 } from "./md5.js";
 import { validateProduct } from "./validation.js";
+import { evaluateAdvertiserCountryAvailability } from "./advertiser-country-coverage.js";
 
 function groupBy(items, key) {
   return items.reduce((groups, item) => {
@@ -166,22 +167,20 @@ export async function validateDraftProductsForCountry(targetCountry, client) {
 
       // Every offer must have current, sourced advertiser terms explicitly
       // authorising the selected country. Missing terms fail closed.
-      const termsCurrent = terms &&
-        terms.verification_status === "verified" &&
-        freshVerified({
+      // Advertiser programme permission and advertiser-specific service-area evidence
+      // are evaluated independently; neither network headquarters nor missing data
+      // can broaden the advertiser's declared countries.
+      const availability = evaluateAdvertiserCountryAvailability({
+        terms: terms ? {
+          ...terms,
           verification_status: terms.verification_status,
-          verified_at: terms.reviewed_at,
-          expires_at: terms.expires_at,
-        }, now) &&
-        validHttpUrl(terms.source_url);
-      const allowedCountries = terms?.terms_data?.serviceable_country_codes;
-      if (!termsCurrent || !Array.isArray(allowedCountries) || !allowedCountries.includes(targetCountry)) return false;
-
-      // Every offer also needs an explicit current service-area approval.
-      const areaApproved = restrictions.some((rule) =>
-        rule.country_id === country.id && freshVerified(rule, now) && validHttpUrl(rule.source_url)
-      );
-      if (!areaApproved) return false;
+          reviewed_at: terms.reviewed_at,
+        } : null,
+        serviceArea: restrictions.find((rule) => rule.country_id === country.id) ?? null,
+        countryCode: targetCountry,
+        now,
+      });
+      if (!availability.allowed) return false;
 
       const startsAt = offer.starts_at ? Date.parse(offer.starts_at) : null;
       const endsAt = offer.ends_at ? Date.parse(offer.ends_at) : null;
