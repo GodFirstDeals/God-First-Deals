@@ -52,9 +52,29 @@ Deno.serve(async (req: Request) => {
         .order("created_at", { ascending: false }).limit(50),
     ]);
     if (programs.error || requests.error) return json({ error: "Unable to load CJ connector registration records." }, 500);
+    let connection: Record<string, unknown> = { advertisers: [], feeds: [], status: "not_checked" };
+    const workerSecret = Deno.env.get("AUTOBOT_CRON_SECRET");
+    if (workerSecret?.trim() && Deno.env.get("CJ_API_TOKENS")?.trim()) {
+      try {
+        const response = await fetch(url + "/functions/v1/autobot-worker", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-autobot-secret": workerSecret },
+          body: JSON.stringify({ jobType: "cj_connection_test" }),
+        });
+        const summary = await response.json();
+        if (!response.ok || summary?.status === "connection_failed") {
+          connection = { advertisers: [], feeds: [], status: "connection_failed", connectionError: String(summary?.error ?? "CJ account check failed.") };
+        } else {
+          connection = { advertisers: summary.advertisers ?? [], feeds: summary.feeds ?? [], status: summary.status ?? "connected" };
+        }
+      } catch (error) {
+        connection = { advertisers: [], feeds: [], status: "connection_failed", connectionError: String(error?.message ?? error).slice(0, 180) };
+      }
+    }
     return json({
       programs: programs.data ?? [],
       requests: requests.data ?? [],
+      ...connection,
       credentialConfigured: Boolean(Deno.env.get("CJ_API_TOKENS")?.trim()),
       credentialSecretName: "CJ_API_TOKENS",
       connectorActivationPerformed: false,

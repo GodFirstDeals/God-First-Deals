@@ -9,8 +9,8 @@
   <p id="cj-secret-status" class="cj-note" role="status" aria-live="polite">Checking secure connection…</p>
   <form id="cj-registration-form" class="cj-form">
     <label>Joined CJ advertiser programme<select id="cj-program" required><option value="">Loading programmes…</option></select></label>
-    <label>Advertiser ID<input id="cj-advertiser-id" inputmode="numeric" pattern="[0-9]+" maxlength="20" required placeholder="CJ advertiser ID"></label>
-    <label>Approved feed ID<input id="cj-feed-id" inputmode="numeric" pattern="[0-9]+" maxlength="20" required placeholder="CJ product feed ID"></label>
+    <label>Joined CJ advertiser<select id="cj-advertiser-id" required><option value="">Loading joined advertisers…</option></select></label>
+    <label>Verified product feed<select id="cj-feed-id" required><option value="">Choose an advertiser first</option></select></label>
     <label>Destination country<select id="cj-country" required><option value="NG">Nigeria (NG)</option><option value="US">United States (US)</option><option value="GB">United Kingdom (GB)</option><option value="CA">Canada (CA)</option><option value="AU">Australia (AU)</option><option value="DE">Germany (DE)</option><option value="FR">France (FR)</option><option value="IT">Italy (IT)</option><option value="ES">Spain (ES)</option></select></label>
     <button class="cj-submit" type="submit">Verify and submit request</button>
   </form>
@@ -81,7 +81,41 @@
       option.textContent = "No active CJ advertiser programmes found";
       programSelect.append(option);
     }
-    if (submit) submit.disabled = !data.credentialConfigured || !data.programs?.length;
+    const advertiserSelect = document.querySelector("#cj-advertiser-id") as HTMLSelectElement;
+    const feedSelect = document.querySelector("#cj-feed-id") as HTMLSelectElement;
+    advertiserSelect.replaceChildren();
+    feedSelect.replaceChildren();
+    for (const advertiser of data.advertisers ?? []) {
+      const option = document.createElement("option");
+      option.value = advertiser.advertiserId;
+      option.textContent = advertiser.name + " · " + advertiser.advertiserId;
+      advertiserSelect.append(option);
+    }
+    if (!data.advertisers?.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = data.connectionError ? "CJ account check unavailable" : "No joined active advertisers found";
+      advertiserSelect.append(option);
+    }
+    const populateFeeds = () => {
+      const selectedAdvertiser = advertiserSelect.value;
+      feedSelect.replaceChildren();
+      for (const feed of (data.feeds ?? []).filter((item) => item.advertiserId === selectedAdvertiser)) {
+        const option = document.createElement("option");
+        option.value = feed.feedId;
+        option.textContent = feed.feedName + " · " + feed.feedId + " · " + feed.currency + " · " + feed.productCount + " products";
+        feedSelect.append(option);
+      }
+      if (!feedSelect.options.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "No verified feeds for this advertiser";
+        feedSelect.append(option);
+      }
+    };
+    advertiserSelect.onchange = populateFeeds;
+    populateFeeds();
+    if (submit) submit.disabled = !data.credentialConfigured || !data.programs?.length || !data.advertisers?.length || !data.feeds?.length;
     renderRequests(data.requests);
     root.removeAttribute("hidden");
     loading = false;
@@ -94,8 +128,8 @@
     const payload = {
       action: "request_registration",
       programId: programSelect.value,
-      advertiserId: (document.querySelector("#cj-advertiser-id") as HTMLInputElement).value.trim(),
-      feedId: (document.querySelector("#cj-feed-id") as HTMLInputElement).value.trim(),
+      advertiserId: (document.querySelector("#cj-advertiser-id") as HTMLSelectElement).value,
+      feedId: (document.querySelector("#cj-feed-id") as HTMLSelectElement).value,
       countryCode: (document.querySelector("#cj-country") as HTMLSelectElement).value,
     };
     try {
