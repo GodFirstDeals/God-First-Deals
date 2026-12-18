@@ -98,6 +98,75 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  if (body.action === "review_registration") {
+    const requestId = String(body.requestId ?? "");
+    const decision = String(body.decision ?? "");
+    const note = String(body.note ?? "").trim().slice(0, 1000);
+    if (!/^[0-9a-f-]{36}$/i.test(requestId) || !["approve", "reject"].includes(decision)) {
+      return json({ error: "A valid request and review decision are required." }, 400);
+    }
+    if (decision === "reject" && !note) return json({ error: "Add a reason before rejecting a request." }, 400);
+    const { data: request, error: requestError } = await db.from("autobot_connector_requests")
+      .select("id,program_id,advertiser_id,advertiser_name,feed_id,feed_name,status,verification")
+      .eq("id", requestId).maybeSingle();
+    if (requestError) return json({ error: "Unable to load the connector request." }, 500);
+    if (!request || request.status !== "pending_review") return json({ error: "This request is not pending review; refresh the list." }, 409);
+
+    let nextStatus = "rejected";
+    if (decision === "approve") {
+      const { data: program, error: programError } = await db.from("affiliate_programs")
+        .select("id,name,network,is_active").eq("id", request.program_id).maybeSingle();
+      if (programError) return json({ error: "Unable to recheck the advertiser programme." }, 500);
+      if (!program || String(program.network).toLowerCase() !== "cj" || program.is_active !== true ||
+          String(program.name).trim().toLowerCase() !== String(request.advertiser_name).trim().toLowerCase()) {
+        return json({ error: "The advertiser programme is no longer active or its exact mapping has changed. Request not approved." }, 409);
+      }
+      const { data: terms, error: termsError } = await db.from("affiliate_program_terms")
+        .select("verification_status,source_url,reviewed_at,expires_at,terms_data")
+        .eq("affiliate_program_id", request.program_id).maybeSingle();
+      if (termsError) return json({ error: "Unable to recheck current advertiser terms." }, 500);
+      const now = Date.now();
+      const reviewedAt = Date.parse(terms?.reviewed_at ?? "");
+      const expiresAt = terms?.expires_at ? Date.parse(terms.expires_at) : null;
+      let source;
+      try { source = new URL(terms?.source_url ?? ""); } catch { source = null; }
+      const rawCodes = terms?.terms_data?.serviceable_country_codes;
+      const codesValid = Array.isArray(rawCodes) && rawCodes.length > 0 &&
+        rawCodes.every((value: unknown) => typeof value === "string" && /^[A-Z]{2}$/.test(value));
+      const currentCodes = codesValid ? [...new Set(rawCodes)].sort() : [];
+      const submittedCodes = Array.isArray(request.verification?.destinationCountryCodes)
+        ? [...new Set(request.verification.destinationCountryCodes)].sort() : [];
+      if (terms?.verification_status !== "verified" || source?.protocol !== "https:" ||
+          !Number.isFinite(reviewedAt) || reviewedAt > now || now - reviewedAt > 90 * 24 * 60 * 60 * 1000 ||
+          (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= now)) ||
+          !codesValid || currentCodes.length !== rawCodes.length ||
+          JSON.stringify(currentCodes) !== JSON.stringify(submittedCodes) ||
+          request.verification?.marketSelectionMode !== "full_verified_advertiser_allowlist") {
+        return json({ error: "Approval blocked: current verified advertiser terms no longer exactly match the submitted full country allowlist." }, 409);
+      }
+      const { data: activeCountries, error: countriesError } = await db.from("countries")
+        .select("code").eq("is_active", true).in("code", currentCodes);
+      if (countriesError) return json({ error: "Unable to recheck the active country directory." }, 500);
+      const activeCodes = new Set((activeCountries ?? []).map((item: any) => item.code));
+      const missing = currentCodes.filter((code: string) => !activeCodes.has(code));
+      if (missing.length) return json({ error: "Approval blocked: advertiser markets missing from active country directory.", missingCountryCodes: missing }, 409);
+      nextStatus = "approved";
+    }
+    const { data: updated, error: updateError } = await db.from("autobot_connector_requests")
+      .update({ status: nextStatus, reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id,
+        review_note: note || (decision === "approve" ? "Approved after rechecking the complete verified advertiser allowlist." : null) })
+      .eq("id", requestId).eq("status", "pending_review")
+      .select("id,advertiser_name,feed_name,status,reviewed_at,reviewed_by,review_note,verification")
+      .maybeSingle();
+    if (updateError) return json({ error: "Could not save the review decision." }, 500);
+    if (!updated) return json({ error: "The request changed while it was being reviewed. Refresh and try again." }, 409);
+    return json({ status: nextStatus, request: updated, connectorActivationPerformed: false,
+      productImportPerformed: false, publicationPerformed: false,
+      message: nextStatus === "approved"
+        ? "Connector request approved after current full-allowlist revalidation. Approval does not activate the connector, import products or publish products."
+        : "Connector request rejected. No connector was activated and no products were imported or published." });
+  }
+
   if (body.action !== "request_registration") return json({ error: "Unsupported action." }, 400);
   const programId = String(body.programId ?? "");
   const advertiserId = String(body.advertiserId ?? "").trim();
