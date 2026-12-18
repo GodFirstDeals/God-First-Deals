@@ -44,14 +44,16 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json({ error: "Expected JSON request body." }, 400); }
 
   if (body.action === "list") {
-    const [programs, requests] = await Promise.all([
+    const [programs, requests, countries] = await Promise.all([
       db.from("affiliate_programs").select("id,name,network,is_active")
         .ilike("network", "cj").eq("is_active", true).order("name"),
       db.from("autobot_connector_requests")
         .select("id,program_id,publisher_cid,advertiser_id,advertiser_name,feed_id,feed_name,destination_country_code,status,verification,created_at")
         .order("created_at", { ascending: false }).limit(50),
+      db.from("countries").select("code,name,currency_code")
+        .eq("is_active", true).order("name"),
     ]);
-    if (programs.error || requests.error) return json({ error: "Unable to load CJ connector registration records." }, 500);
+    if (programs.error || requests.error || countries.error) return json({ error: "Unable to load CJ connector registration records and active market countries." }, 500);
     let connection: Record<string, unknown> = { advertisers: [], feeds: [], status: "not_checked" };
     const workerSecret = Deno.env.get("AUTOBOT_CRON_SECRET");
     if (workerSecret?.trim() && Deno.env.get("CJ_API_TOKENS")?.trim()) {
@@ -74,6 +76,7 @@ Deno.serve(async (req: Request) => {
     return json({
       programs: programs.data ?? [],
       requests: requests.data ?? [],
+      countries: countries.data ?? [],
       ...connection,
       credentialConfigured: Boolean(Deno.env.get("CJ_API_TOKENS")?.trim()),
       credentialSecretName: "CJ_API_TOKENS",
