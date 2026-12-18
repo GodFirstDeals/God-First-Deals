@@ -44,7 +44,7 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json({ error: "Expected JSON request body." }, 400); }
 
   if (body.action === "list") {
-    const [programs, requests, countries] = await Promise.all([
+    const [programs, requests, countries, programTerms] = await Promise.all([
       db.from("affiliate_programs").select("id,name,network,is_active")
         .ilike("network", "cj").eq("is_active", true).order("name"),
       db.from("autobot_connector_requests")
@@ -52,8 +52,22 @@ Deno.serve(async (req: Request) => {
         .order("created_at", { ascending: false }).limit(50),
       db.from("countries").select("code,name,currency_code")
         .eq("is_active", true).order("name"),
+      db.from("affiliate_program_terms").select("affiliate_program_id,verification_status,source_url,reviewed_at,expires_at,terms_data"),
     ]);
-    if (programs.error || requests.error || countries.error) return json({ error: "Unable to load CJ connector registration records and active market countries." }, 500);
+    if (programs.error || requests.error || countries.error || programTerms.error) return json({ error: "Unable to load CJ connector registration records, advertiser terms and active market countries." }, 500);
+    const termsByProgram = new Map((programTerms.data ?? []).map((item: any) => [item.affiliate_program_id, item]));
+    const programmeOptions = (programs.data ?? []).map((item: any) => {
+      const terms: any = termsByProgram.get(item.id);
+      return {
+        ...item,
+        serviceable_country_codes: Array.isArray(terms?.terms_data?.serviceable_country_codes)
+          ? terms.terms_data.serviceable_country_codes
+          : [],
+        market_terms_verified: terms?.verification_status === "verified",
+        market_terms_reviewed_at: terms?.reviewed_at ?? null,
+        market_terms_source_url: terms?.source_url ?? null,
+      };
+    });
     let connection: Record<string, unknown> = { advertisers: [], feeds: [], status: "not_checked" };
     const workerSecret = Deno.env.get("AUTOBOT_CRON_SECRET");
     if (workerSecret?.trim() && Deno.env.get("CJ_API_TOKENS")?.trim()) {
@@ -74,7 +88,7 @@ Deno.serve(async (req: Request) => {
       }
     }
     return json({
-      programs: programs.data ?? [],
+      programs: programmeOptions,
       requests: requests.data ?? [],
       countries: countries.data ?? [],
       ...connection,
@@ -88,21 +102,15 @@ Deno.serve(async (req: Request) => {
   const programId = String(body.programId ?? "");
   const advertiserId = String(body.advertiserId ?? "").trim();
   const feedId = String(body.feedId ?? "").trim();
-  const country = String(body.countryCode ?? "").trim().toUpperCase();
   const publisherCid = "8148926";
 
   if (!/^[0-9a-f-]{36}$/i.test(programId) || !/^\d+$/.test(advertiserId) ||
-      !/^\d+$/.test(feedId) || !/^[A-Z]{2}$/.test(country)) {
-    return json({ error: "Choose a CJ programme and enter valid numeric advertiser/feed IDs and a two-letter destination country." }, 400);
+      !/^\d+$/.test(feedId)) {
+    return json({ error: "Choose a CJ programme and enter valid numeric advertiser and feed IDs." }, 400);
   }
 
   const workerSecret = Deno.env.get("AUTOBOT_CRON_SECRET");
   if (!workerSecret?.trim()) return json({ error: "The private CJ verification service is not configured." }, 503);
-  const { data: countryRecord, error: countryError } = await db.from("countries")
-    .select("code").eq("code", country).eq("is_active", true).maybeSingle();
-  if (countryError) return json({ error: "Unable to verify destination country." }, 500);
-  if (!countryRecord) return json({ error: "Destination country is not active in the verified country directory." }, 409);
-
   const { data: program, error: programError } = await db.from("affiliate_programs")
     .select("id,name,network,is_active").eq("id", programId).maybeSingle();
   if (programError) return json({ error: "Unable to verify selected affiliate programme." }, 500);
@@ -152,6 +160,38 @@ Deno.serve(async (req: Request) => {
     }, 409);
   }
 
+  // Registration is for the advertiser's complete verified country allowlist,
+  // never for the administrator's own selected shopper country.
+  const { data: terms, error: termsError } = await db.from("affiliate_program_terms")
+    .select("verification_status,source_url,reviewed_at,expires_at,terms_data")
+    .eq("affiliate_program_id", program.id)
+    .maybeSingle();
+  if (termsError) return json({ error: "Unable to load the advertiser's verified market terms." }, 500);
+  const now = Date.now();
+  const reviewedAt = Date.parse(terms?.reviewed_at ?? "");
+  const expiresAt = terms?.expires_at ? Date.parse(terms.expires_at) : null;
+  let source;
+  try { source = new URL(terms?.source_url ?? ""); } catch { source = null; }
+  const rawCodes = terms?.terms_data?.serviceable_country_codes;
+  const countryCodes = Array.isArray(rawCodes)
+    ? [...new Set(rawCodes.map((value: unknown) => String(value).trim().toUpperCase()).filter((value: string) => /^[A-Z]{2}$/.test(value)))].sort()
+    : [];
+  if (terms?.verification_status !== "verified" || source?.protocol !== "https:" ||
+      !Number.isFinite(reviewedAt) || reviewedAt > now || now - reviewedAt > 90 * 24 * 60 * 60 * 1000 ||
+      (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= now)) || countryCodes.length === 0) {
+    return json({ error: "Current verified advertiser terms with an explicit country allowlist are required. No markets are inferred.", connectorActivationPerformed: false }, 409);
+  }
+  const { data: activeCountries, error: countriesError } = await db.from("countries")
+    .select("code,name,currency_code").eq("is_active", true).in("code", countryCodes);
+  if (countriesError) return json({ error: "Unable to validate the advertiser's country allowlist." }, 500);
+  const activeByCode = new Map((activeCountries ?? []).map((item: any) => [item.code, item]));
+  const missingCodes = countryCodes.filter((code: string) => !activeByCode.has(code));
+  if (missingCodes.length) {
+    return json({ error: "Some advertiser-approved countries are missing from the active country directory; review is required.", missingCountryCodes: missingCodes, connectorActivationPerformed: false }, 409);
+  }
+  const countryMarkets = countryCodes.map((code: string) => activeByCode.get(code));
+  const primaryCountryCode = countryCodes[0];
+
   const { data: request, error: insertError } = await db.from("autobot_connector_requests")
     .insert({
       provider_name: "cj",
@@ -161,7 +201,7 @@ Deno.serve(async (req: Request) => {
       advertiser_name: advertiser.name,
       feed_id: feedId,
       feed_name: feed.feedName,
-      destination_country_code: country,
+      destination_country_code: primaryCountryCode,
       status: "pending_review",
       verification: {
         publisherCidVerifiedByConnection: summary.companyId === publisherCid,
@@ -170,12 +210,14 @@ Deno.serve(async (req: Request) => {
         feedCurrency: feed.currency,
         feedProductCount: feed.productCount,
         feedLastUpdated: feed.lastUpdated,
-        destinationCountrySelected: country,
+        destinationCountryCodes: countryCodes,
+        destinationMarkets: countryMarkets,
+        marketSelectionMode: "full_verified_advertiser_allowlist",
         verifiedAt: new Date().toISOString(),
         credentialSecretName: "CJ_API_TOKENS",
       },
     })
-    .select("id,advertiser_name,feed_name,destination_country_code,status,created_at")
+    .select("id,advertiser_name,feed_name,destination_country_code,status,verification,created_at")
     .single();
 
   if (insertError) {
@@ -186,7 +228,7 @@ Deno.serve(async (req: Request) => {
   return json({
     status: "pending_review",
     request,
-    message: "CJ advertiser and feed were verified. The connector request is saved for review; no affiliate account was activated, no connector was enabled, and no products were imported or published.",
+    message: "CJ advertiser, feed and full verified country allowlist were verified. The connector request is saved for review; no affiliate account was activated, no connector was enabled, and no products were imported or published.",
     connectorActivationPerformed: false,
     productImportPerformed: false,
     publicationPerformed: false,
