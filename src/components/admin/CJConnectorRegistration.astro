@@ -68,21 +68,34 @@
     secretStatus.textContent = data.credentialConfigured
       ? "CJ_API_TOKENS is configured in Supabase secrets. Its value is never displayed."
       : "CJ_API_TOKENS is not configured in Supabase secrets. Requests cannot be verified yet.";
-    programSelect.replaceChildren();
-    for (const program of data.programs ?? []) {
-      const option = document.createElement("option");
-      option.value = program.id;
-      option.textContent = program.name;
-      programSelect.append(option);
-    }
-    if (!data.programs?.length) {
-      const option = document.createElement("option");
-      option.value = "";
-      option.textContent = "No active CJ advertiser programmes found";
-      programSelect.append(option);
-    }
     const advertiserSelect = document.querySelector("#cj-advertiser-id") as HTMLSelectElement;
     const feedSelect = document.querySelector("#cj-feed-id") as HTMLSelectElement;
+    const refreshSubmitState = () => {
+      if (submit) submit.disabled = !data.credentialConfigured || !programSelect.value ||
+        !advertiserSelect.value || !feedSelect.value;
+    };
+    const populatePrograms = () => {
+      const selected = (data.advertisers ?? []).find((item) => item.advertiserId === advertiserSelect.value);
+      programSelect.replaceChildren();
+      const matches = selected ? (data.programs ?? []).filter((program) =>
+        String(program.name).trim().toLowerCase() === String(selected.name).trim().toLowerCase()
+      ) : [];
+      for (const program of matches) {
+        const option = document.createElement("option");
+        option.value = program.id;
+        option.textContent = program.name;
+        programSelect.append(option);
+      }
+      if (!matches.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = selected
+          ? "No exact active programme match — mapping review required"
+          : "Choose a joined advertiser first";
+        programSelect.append(option);
+      }
+      refreshSubmitState();
+    };
     advertiserSelect.replaceChildren();
     feedSelect.replaceChildren();
     for (const advertiser of data.advertisers ?? []) {
@@ -112,10 +125,18 @@
         option.textContent = "No verified feeds for this advertiser";
         feedSelect.append(option);
       }
+      refreshSubmitState();
     };
-    advertiserSelect.onchange = populateFeeds;
+    advertiserSelect.onchange = () => { populateFeeds(); populatePrograms(); };
+    feedSelect.onchange = refreshSubmitState;
     populateFeeds();
-    if (submit) submit.disabled = !data.credentialConfigured || !data.programs?.length || !data.advertisers?.length || !data.feeds?.length;
+    populatePrograms();
+    if (data.connectionError) {
+      secretStatus.textContent += " CJ connection check: " + data.connectionError;
+      secretStatus.classList.add("error");
+    } else if (!(data.feeds ?? []).length) {
+      secretStatus.textContent += " CJ reports no product feeds for the joined advertisers currently returned.";
+    }
     renderRequests(data.requests);
     root.removeAttribute("hidden");
     loading = false;
