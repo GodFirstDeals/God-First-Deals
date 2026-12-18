@@ -127,6 +127,20 @@ test("holds products whose advertiser/feed identity or country does not match", 
   assert.ok(result.candidates[0].holdReasons.some((reason) => /target country/.test(reason)));
 });
 
+
+test("holds products when CJ does not provide product-specific delivery areas", async () => {
+  const opts = options({
+    fetchImpl: async () => new Response(JSON.stringify(responseFor({
+      ...baseProduct,
+      serviceableAreas: [],
+    })), { status: 200 }),
+  });
+  const result = await importCjProductFeedPage(opts);
+  assert.equal(result.candidates[0].stageStatus, "held");
+  assert.ok(result.candidates[0].holdReasons.some((reason) => /product-specific serviceable areas/.test(reason)));
+  assert.equal(result.candidates[0].publishable, false);
+});
+
 test("holds unknown or ambiguous categories rather than guessing", async () => {
   const opts = options({
     fetchImpl: async () => new Response(JSON.stringify(responseFor({

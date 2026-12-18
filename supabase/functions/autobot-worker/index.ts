@@ -82,12 +82,11 @@ Deno.serve(async (req: Request) => {
     const connector = connectors[0];
     const capabilities = Array.isArray(connector.capabilities) ? connector.capabilities : [];
     const feedEntries = capabilities.map((value) => String(value).match(/^feed:(\d+):(\d+)$/)).filter(Boolean);
-    const countryEntries = capabilities.map((value) => String(value).match(/^country:([A-Z]{2})$/)).filter(Boolean);
     const categoryEntries = capabilities.map((value) => String(value).match(/^google-category:(\d+):([a-z0-9-]+)$/)).filter(Boolean);
-    if (feedEntries.length !== 1 || countryEntries.length !== 1 || categoryEntries.length === 0) {
+    if (feedEntries.length !== 1 || categoryEntries.length === 0) {
       return json({
         status: "blocked",
-        reason: "CJ connector must explicitly configure one joined feed, one destination country and approved Google taxonomy mappings.",
+        reason: "CJ connector must configure one joined feed and approved Google taxonomy mappings. Destination markets are loaded from current verified advertiser terms, not a manually selected country.",
         productRecordsRequested: false,
         trackingClicksGenerated: false,
         publicationPerformed: false,
@@ -113,9 +112,50 @@ Deno.serve(async (req: Request) => {
     }
 
     const [feedId, advertiserId] = feedEntries[0].slice(1);
-    const countryCode = countryEntries[0][1];
     const allowedGoogleCategoryIds = categoryEntries.map((entry) => Number(entry[1]));
     const categoryMap = Object.fromEntries(categoryEntries.map((entry) => [entry[1], entry[2]]));
+
+    // Advertiser programme terms are the sole source of the programme-wide market allowlist.
+    const { data: terms, error: termsError } = await db.from("affiliate_program_terms")
+      .select("verification_status,source_url,reviewed_at,expires_at,terms_data")
+      .eq("affiliate_program_id", program.id)
+      .maybeSingle();
+    if (termsError) return json({ error: "Unable to verify current CJ advertiser market terms." }, 500);
+    const now = Date.now();
+    const reviewedAt = Date.parse(terms?.reviewed_at ?? "");
+    const expiresAt = terms?.expires_at ? Date.parse(terms.expires_at) : null;
+    let termsSource;
+    try { termsSource = new URL(terms?.source_url ?? ""); } catch { termsSource = null; }
+    const rawCountryCodes = terms?.terms_data?.serviceable_country_codes;
+    const countryCodes = Array.isArray(rawCountryCodes)
+      ? [...new Set(rawCountryCodes.map((value) => String(value).trim().toUpperCase()).filter((value) => /^[A-Z]{2}$/.test(value)))].sort()
+      : [];
+    if (terms?.verification_status !== "verified" || termsSource?.protocol !== "https:" ||
+        !Number.isFinite(reviewedAt) || reviewedAt > now || now - reviewedAt > 90 * 24 * 60 * 60 * 1000 ||
+        (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= now)) || countryCodes.length === 0) {
+      return json({
+        status: "blocked",
+        reason: "Current verified CJ advertiser terms with an explicit serviceable_country_codes allowlist are required. No countries are inferred.",
+        productRecordsRequested: false,
+        trackingClicksGenerated: false,
+        publicationPerformed: false,
+      }, 409);
+    }
+    const { data: activeCountries, error: countriesError } = await db.from("countries")
+      .select("code").eq("is_active", true).in("code", countryCodes);
+    if (countriesError) return json({ error: "Unable to validate advertiser countries against the active country directory." }, 500);
+    const activeCountryCodes = new Set((activeCountries ?? []).map((row) => row.code));
+    const verifiedCountryCodes = countryCodes.filter((code) => activeCountryCodes.has(code));
+    if (verifiedCountryCodes.length !== countryCodes.length) {
+      return json({
+        status: "blocked",
+        reason: "At least one country in the verified advertiser allowlist is missing from the active country directory. Review required; no market is silently dropped.",
+        missingCountryCodes: countryCodes.filter((code) => !activeCountryCodes.has(code)),
+        productRecordsRequested: false,
+        trackingClicksGenerated: false,
+        publicationPerformed: false,
+      }, 409);
+    }
 
     let cjSummary;
     try {
@@ -148,47 +188,53 @@ Deno.serve(async (req: Request) => {
     if (runError) return json({ error: "Unable to create CJ import run record." }, 500);
 
     try {
-      const imported = await importCjProductFeedPage({
-        token: Deno.env.get("CJ_API_TOKENS"),
-        feedId,
-        advertiserId,
-        targetCountry: countryCode,
-        allowedGoogleCategoryIds,
-        categoryMap,
-        limit: 50,
-      });
+      const marketImports = [];
+      for (const countryCode of verifiedCountryCodes) {
+        const imported = await importCjProductFeedPage({
+          token: Deno.env.get("CJ_API_TOKENS"),
+          feedId,
+          advertiserId,
+          targetCountry: countryCode,
+          allowedGoogleCategoryIds,
+          categoryMap,
+          limit: 50,
+        });
+        marketImports.push({ countryCode, imported });
+      }
 
-      const stagingRows = imported.candidates
-        .filter((candidate) => candidate.externalProductId)
-        .map((candidate) => ({
-          run_id: run.id,
-          connector_id: connector.id,
-          provider_name: "cj",
-          program_id: program.id,
-          account_id: account.id,
-          external_product_id: candidate.externalProductId,
-          idempotency_key: ["cj", feedId, candidate.externalProductId, countryCode].join(":"),
-          candidate_data: candidate,
-          affiliate_data: {
-            url: candidate.affiliateUrl,
-            status: candidate.affiliateLinkStatus,
-            publisherPropertyId: "101953001",
-          },
-          validation_result: {
-            eligible: false,
-            status: "held",
-            checks: [],
-            failures: [
-              ...candidate.holdReasons,
-              "Independent product rating, review count, seller history and badge evidence are not supplied by CJ Product Feed API.",
-              "Verified destination-country delivery, tax and import evidence is still required.",
-              "Image usage authorisation and independently verified description evidence are still required.",
-            ],
-          },
-          stage_status: "held",
-          last_seen_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        }));
+      const stagingRows = marketImports.flatMap(({ countryCode, imported }) =>
+        imported.candidates
+          .filter((candidate) => candidate.externalProductId)
+          .map((candidate) => ({
+            run_id: run.id,
+            connector_id: connector.id,
+            provider_name: "cj",
+            program_id: program.id,
+            account_id: account.id,
+            external_product_id: candidate.externalProductId,
+            idempotency_key: ["cj", feedId, candidate.externalProductId, countryCode].join(":"),
+            candidate_data: candidate,
+            affiliate_data: {
+              url: candidate.affiliateUrl,
+              status: candidate.affiliateLinkStatus,
+              publisherPropertyId: "101953001",
+            },
+            validation_result: {
+              eligible: false,
+              status: "held",
+              checks: [],
+              failures: [
+                ...candidate.holdReasons,
+                "Independent product rating, review count, seller history and badge evidence are not supplied by CJ Product Feed API.",
+                "Verified product-specific delivery, stock, tax and import evidence is required for this country.",
+                "Image usage authorisation and independently verified description evidence are still required.",
+              ],
+            },
+            stage_status: "held",
+            last_seen_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }))
+      );
 
       let stagedCount = 0;
       if (stagingRows.length) {
@@ -200,27 +246,40 @@ Deno.serve(async (req: Request) => {
         stagedCount = staged?.length ?? 0;
       }
 
+      const recordsRead = marketImports.reduce((sum, item) => sum + item.imported.count, 0);
+      const heldCount = marketImports.reduce((sum, item) => sum + item.imported.heldCount, 0);
+      const filteredCount = marketImports.reduce((sum, item) => sum + item.imported.filteredCount, 0);
+      const awaitingEvidenceCount = marketImports.reduce((sum, item) => sum + item.imported.awaitingEvidenceCount, 0);
       const completedAt = new Date().toISOString();
       const report = {
-        recordsRead: imported.count,
+        recordsRead,
         recordsCreated: stagedCount,
         recordsUpdated: 0,
-        recordsFailed: imported.count - stagingRows.length,
+        recordsFailed: recordsRead - stagingRows.length,
         eligibleCount: 0,
         shortfall: 50,
-        heldCount: imported.heldCount,
-        filteredCount: imported.filteredCount,
-        awaitingEvidenceCount: imported.awaitingEvidenceCount,
-        destinationCountry: countryCode,
+        heldCount,
+        filteredCount,
+        awaitingEvidenceCount,
+        advertiserCountryAllowlist: verifiedCountryCodes,
+        countryResults: marketImports.map(({ countryCode, imported }) => ({
+          countryCode,
+          recordsRead: imported.count,
+          heldCount: imported.heldCount,
+          filteredCount: imported.filteredCount,
+          awaitingEvidenceCount: imported.awaitingEvidenceCount,
+        })),
         feedId,
         advertiserId,
+        termsSourceUrl: terms.source_url,
+        termsReviewedAt: terms.reviewed_at,
         trackingClicksGenerated: false,
         publicationPerformed: false,
-        reason: "All CJ candidates remain held until independent quality, image-rights, affiliate-link and destination-country evidence passes.",
+        reason: "Each advertiser-approved country is queried separately. Product candidates remain held until independent product-specific delivery, quality, image-rights and affiliate-link evidence passes.",
         completedAt,
       };
       const { error: finishError } = await db.from("autobot_runs").update({
-        status: imported.count ? "partial" : "blocked",
+        status: recordsRead ? "partial" : "blocked",
         records_read: report.recordsRead,
         records_created: report.recordsCreated,
         records_updated: 0,
@@ -233,13 +292,15 @@ Deno.serve(async (req: Request) => {
       if (finishError) throw new Error("Unable to finish CJ import run record: " + finishError.message);
 
       return json({
-        status: imported.count ? "staged_for_evidence_review" : "no_products_returned",
+        status: recordsRead ? "staged_for_evidence_review" : "no_products_returned",
         runId: run.id,
-        recordsRead: imported.count,
+        recordsRead,
         recordsStaged: stagedCount,
-        heldCount: imported.heldCount,
-        filteredCount: imported.filteredCount,
-        awaitingEvidenceCount: imported.awaitingEvidenceCount,
+        heldCount,
+        filteredCount,
+        awaitingEvidenceCount,
+        advertiserCountryAllowlist: verifiedCountryCodes,
+        countryResults: report.countryResults,
         eligibleCount: 0,
         shortfall: 50,
         trackingClicksGenerated: false,
