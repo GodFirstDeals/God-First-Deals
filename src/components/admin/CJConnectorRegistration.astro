@@ -18,7 +18,7 @@
   <div id="cj-registration-list" class="cj-list"></div>
 </section>
 <style>
-.cj-registration{margin-top:24px}.cj-heading{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cj-heading h2{font:400 29px/1.1 Georgia,serif;color:#18372f;margin:8px 0 10px}.cj-heading p,.cj-note{font-size:12px;line-height:1.7;color:#718078;max-width:700px}.cj-pill{border:1px solid #e7d9b9;padding:8px 10px;color:#8b6725;font-size:9px;font-weight:800;white-space:nowrap}.cj-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;background:#f7f8f4;border:1px solid #e7ebe4}.cj-form label{display:grid;gap:6px;font-size:10px;font-weight:750;color:#43584b}.cj-form input,.cj-form select{height:43px;width:100%;min-width:0;border:1px solid #dfe5dc;background:#fff;padding:0 10px;border-radius:3px;color:#203a30}.cj-submit{min-height:44px;background:#173d33;border:0;border-radius:3px;color:#fff;font-size:11px;font-weight:750;cursor:pointer}.cj-submit:disabled{opacity:.6}.cj-list{display:grid;gap:9px;margin-top:15px}.cj-market-summary{grid-column:1/-1;display:grid;gap:6px;padding:12px;background:#fff;border:1px solid #e7ebe4;color:#43584b;font-size:11px}.cj-market-summary span{line-height:1.7;color:#718078}.cj-request{border:1px solid #e7ebe4;padding:13px}.cj-request strong{display:block;color:#1b3b30;font-size:12px}.cj-request small{display:block;color:#7a877d;font-size:10px;line-height:1.6;margin-top:4px}.cj-note.error{color:#a14f3d}.cj-note.success{color:#356346}@media(max-width:600px){.cj-heading{display:block}.cj-pill{display:inline-block;margin:8px 0}.cj-form{grid-template-columns:1fr}}
+.cj-registration{margin-top:24px}.cj-heading{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cj-heading h2{font:400 29px/1.1 Georgia,serif;color:#18372f;margin:8px 0 10px}.cj-heading p,.cj-note{font-size:12px;line-height:1.7;color:#718078;max-width:700px}.cj-pill{border:1px solid #e7d9b9;padding:8px 10px;color:#8b6725;font-size:9px;font-weight:800;white-space:nowrap}.cj-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;background:#f7f8f4;border:1px solid #e7ebe4}.cj-form label{display:grid;gap:6px;font-size:10px;font-weight:750;color:#43584b}.cj-form input,.cj-form select{height:43px;width:100%;min-width:0;border:1px solid #dfe5dc;background:#fff;padding:0 10px;border-radius:3px;color:#203a30}.cj-submit{min-height:44px;background:#173d33;border:0;border-radius:3px;color:#fff;font-size:11px;font-weight:750;cursor:pointer}.cj-submit:disabled{opacity:.6}.cj-list{display:grid;gap:9px;margin-top:15px}.cj-market-summary{grid-column:1/-1;display:grid;gap:6px;padding:12px;background:#fff;border:1px solid #e7ebe4;color:#43584b;font-size:11px}.cj-market-summary span{line-height:1.7;color:#718078}.cj-request{border:1px solid #e7ebe4;padding:13px}.cj-request strong{display:block;color:#1b3b30;font-size:12px}.cj-request small{display:block;color:#7a877d;font-size:10px;line-height:1.6;margin-top:4px}.cj-review-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.cj-review-actions button{border:1px solid #d7e0d7;background:#fff;color:#234638;padding:9px 12px;border-radius:3px;font-size:10px;font-weight:750;cursor:pointer}.cj-review-actions button:first-child{background:#173d33;color:#fff;border-color:#173d33}.cj-note.error{color:#a14f3d}.cj-note.success{color:#356346}@media(max-width:600px){.cj-heading{display:block}.cj-pill{display:inline-block;margin:8px 0}.cj-form{grid-template-columns:1fr}}
 </style>
 <script>
   import { supabase } from "../../lib/supabase";
@@ -43,17 +43,46 @@
       title.textContent = request.advertiser_name + " · " + request.feed_name;
       const detail = document.createElement("small");
       const marketCodes = Array.isArray(request.verification?.destinationCountryCodes)
-        ? request.verification.destinationCountryCodes
-        : [request.destination_country_code];
-      detail.textContent = "Feed " + request.feed_id + " · Markets: " + marketCodes.join(", ") + " · " + request.status.replaceAll("_"," ") + " · " + new Date(request.created_at).toLocaleString();
+        ? request.verification.destinationCountryCodes : [request.destination_country_code];
+      detail.textContent = "Feed " + request.feed_id + " · Markets: " + marketCodes.join(", ") +
+        " · " + request.status.replaceAll("_"," ") + " · " + new Date(request.created_at).toLocaleString();
       card.append(title, detail);
+      if (request.status === "pending_review") {
+        const actions = document.createElement("div");
+        actions.className = "cj-review-actions";
+        const approve = document.createElement("button");
+        approve.type = "button"; approve.textContent = "Approve request";
+        approve.addEventListener("click", () => void reviewRequest(request.id, "approve"));
+        const reject = document.createElement("button");
+        reject.type = "button"; reject.textContent = "Reject request";
+        reject.addEventListener("click", () => void reviewRequest(request.id, "reject"));
+        actions.append(approve, reject); card.append(actions);
+      }
+      if (request.review_note) {
+        const note = document.createElement("small"); note.textContent = "Review note: " + request.review_note; card.append(note);
+      }
       list.append(card);
     }
     if (!requests?.length) {
       const empty = document.createElement("p");
-      empty.className = "cj-note";
-      empty.textContent = "No CJ connector requests have been submitted.";
-      list.append(empty);
+      empty.className = "cj-note"; empty.textContent = "No CJ connector requests have been submitted."; list.append(empty);
+    }
+  }
+  async function reviewRequest(requestId, decision) {
+    const note = decision === "reject" ? window.prompt("Reason for rejecting this connector request:") : "";
+    if (decision === "reject" && !note?.trim()) return;
+    const verb = decision === "approve" ? "approve" : "reject";
+    if (!window.confirm("Confirm you want to " + verb + " this CJ connector request?")) return;
+    showMessage("Rechecking advertiser terms and the complete country allowlist…");
+    try {
+      const { data, error } = await supabase.functions.invoke("autobot-admin-connectors", {
+        body: { action: "review_registration", requestId, decision, note: note ?? "" }
+      });
+      if (error || data?.error) throw new Error(data?.error || error.message || "Review failed.");
+      showMessage(data.message, "success");
+      await load();
+    } catch (error) {
+      showMessage(error instanceof Error ? error.message : "Review failed.", "error");
     }
   }
   let loading = false;
