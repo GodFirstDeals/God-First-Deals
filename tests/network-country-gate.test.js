@@ -12,6 +12,7 @@ const terms = {
 };
 const evidence = {
   verification_status: "verified",
+  country_code: "DE",
   source_url: "https://advertiser.example/product-delivery",
   verified_at: "2026-12-17T00:00:00.000Z",
   expires_at: "2026-12-19T00:00:00.000Z",
