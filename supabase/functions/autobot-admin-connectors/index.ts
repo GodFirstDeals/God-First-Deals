@@ -44,7 +44,7 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json({ error: "Expected JSON request body." }, 400); }
 
   if (body.action === "list") {
-    const [programs, requests, countries] = await Promise.all([
+    const [programs, requests, countries, programTerms] = await Promise.all([
       db.from("affiliate_programs").select("id,name,network,is_active")
         .ilike("network", "cj").eq("is_active", true).order("name"),
       db.from("autobot_connector_requests")
@@ -52,8 +52,22 @@ Deno.serve(async (req: Request) => {
         .order("created_at", { ascending: false }).limit(50),
       db.from("countries").select("code,name,currency_code")
         .eq("is_active", true).order("name"),
+      db.from("affiliate_program_terms").select("affiliate_program_id,verification_status,source_url,reviewed_at,expires_at,terms_data"),
     ]);
-    if (programs.error || requests.error || countries.error) return json({ error: "Unable to load CJ connector registration records and active market countries." }, 500);
+    if (programs.error || requests.error || countries.error || programTerms.error) return json({ error: "Unable to load CJ connector registration records, advertiser terms and active market countries." }, 500);
+    const termsByProgram = new Map((programTerms.data ?? []).map((item: any) => [item.affiliate_program_id, item]));
+    const programmeOptions = (programs.data ?? []).map((item: any) => {
+      const terms: any = termsByProgram.get(item.id);
+      return {
+        ...item,
+        serviceable_country_codes: Array.isArray(terms?.terms_data?.serviceable_country_codes)
+          ? terms.terms_data.serviceable_country_codes
+          : [],
+        market_terms_verified: terms?.verification_status === "verified",
+        market_terms_reviewed_at: terms?.reviewed_at ?? null,
+        market_terms_source_url: terms?.source_url ?? null,
+      };
+    });
     let connection: Record<string, unknown> = { advertisers: [], feeds: [], status: "not_checked" };
     const workerSecret = Deno.env.get("AUTOBOT_CRON_SECRET");
     if (workerSecret?.trim() && Deno.env.get("CJ_API_TOKENS")?.trim()) {
@@ -74,7 +88,7 @@ Deno.serve(async (req: Request) => {
       }
     }
     return json({
-      programs: programs.data ?? [],
+      programs: programmeOptions,
       requests: requests.data ?? [],
       countries: countries.data ?? [],
       ...connection,
