@@ -121,6 +121,40 @@ Deno.serve(async (req: Request) => {
           String(program.name).trim().toLowerCase() !== String(request.advertiser_name).trim().toLowerCase()) {
         return json({ error: "The advertiser programme is no longer active or its exact mapping has changed. Request not approved." }, 409);
       }
+      // Recheck the live CJ publisher account, advertiser membership and feed ownership at approval time.
+      // A request can remain pending while CJ changes access, advertiser status or feed assignment.
+      const workerSecret = Deno.env.get("AUTOBOT_CRON_SECRET");
+      if (!workerSecret?.trim() || !Deno.env.get("CJ_API_TOKENS")?.trim()) {
+        return json({ error: "Approval blocked: the private CJ verification connection is not configured." }, 503);
+      }
+      let liveConnection: any;
+      try {
+        const liveResponse = await fetch(url + "/functions/v1/autobot-worker", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-autobot-secret": workerSecret },
+          body: JSON.stringify({ jobType: "cj_connection_test" }),
+        });
+        liveConnection = await liveResponse.json();
+        if (!liveResponse.ok || liveConnection?.status === "connection_failed") {
+          return json({ error: "Approval blocked: the live CJ connection check failed." }, 502);
+        }
+      } catch (error) {
+        return json({ error: "Approval blocked: live CJ verification could not be completed: " + String(error?.message ?? error).slice(0, 160) }, 502);
+      }
+      if (liveConnection?.companyId !== "8148926") {
+        return json({ error: "Approval blocked: the connected CJ publisher account does not match the configured publisher CID." }, 409);
+      }
+      const liveAdvertiser = (liveConnection.advertisers ?? []).find((item: any) =>
+        String(item.advertiserId) === String(request.advertiser_id) &&
+        String(item.name).trim().toLowerCase() === String(request.advertiser_name).trim().toLowerCase()
+      );
+      const liveFeed = (liveConnection.feeds ?? []).find((item: any) =>
+        String(item.feedId) === String(request.feed_id) &&
+        String(item.advertiserId) === String(request.advertiser_id)
+      );
+      if (!liveAdvertiser || !liveFeed) {
+        return json({ error: "Approval blocked: CJ no longer confirms that this advertiser is joined and active and that the selected feed belongs to it." }, 409);
+      }
       const { data: terms, error: termsError } = await db.from("affiliate_program_terms")
         .select("verification_status,source_url,reviewed_at,expires_at,terms_data")
         .eq("affiliate_program_id", request.program_id).maybeSingle();
