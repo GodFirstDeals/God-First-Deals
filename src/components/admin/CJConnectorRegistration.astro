@@ -16,9 +16,18 @@
   </form>
   <p id="cj-registration-message" class="cj-note" role="status" aria-live="polite"></p>
   <div id="cj-registration-list" class="cj-list"></div>
+  <section class="cj-readonly-test" aria-labelledby="cj-readonly-title">
+    <h3 id="cj-readonly-title">DUOTTS live feed diagnostic · read-only</h3>
+    <p>This checks CJ's live product feed for one approved market. It does not activate the connector, save candidates, generate links or publish products.</p>
+    <label>Approved destination country<select id="cj-test-country"><option value="">Loading approved markets…</option></select></label>
+    <label>Approved Google taxonomy IDs (comma-separated)<input id="cj-test-category-ids" inputmode="numeric" placeholder="Enter verified CJ taxonomy IDs"></label>
+    <label>Explicit category mapping (JSON)<textarea id="cj-test-category-map" rows="3" placeholder='{"verified-taxonomy-id":"fashion"}'></textarea></label>
+    <button id="cj-run-readonly-test" type="button" disabled>Run read-only DUOTTS feed test</button>
+    <pre id="cj-readonly-result" role="status" aria-live="polite">The diagnostic has not been run.</pre>
+  </section>
 </section>
 <style>
-.cj-registration{margin-top:24px}.cj-heading{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cj-heading h2{font:400 29px/1.1 Georgia,serif;color:#18372f;margin:8px 0 10px}.cj-heading p,.cj-note{font-size:12px;line-height:1.7;color:#718078;max-width:700px}.cj-pill{border:1px solid #e7d9b9;padding:8px 10px;color:#8b6725;font-size:9px;font-weight:800;white-space:nowrap}.cj-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;background:#f7f8f4;border:1px solid #e7ebe4}.cj-form label{display:grid;gap:6px;font-size:10px;font-weight:750;color:#43584b}.cj-form input,.cj-form select{height:43px;width:100%;min-width:0;border:1px solid #dfe5dc;background:#fff;padding:0 10px;border-radius:3px;color:#203a30}.cj-submit{min-height:44px;background:#173d33;border:0;border-radius:3px;color:#fff;font-size:11px;font-weight:750;cursor:pointer}.cj-submit:disabled{opacity:.6}.cj-list{display:grid;gap:9px;margin-top:15px}.cj-market-summary{grid-column:1/-1;display:grid;gap:6px;padding:12px;background:#fff;border:1px solid #e7ebe4;color:#43584b;font-size:11px}.cj-market-summary span{line-height:1.7;color:#718078}.cj-request{border:1px solid #e7ebe4;padding:13px}.cj-request strong{display:block;color:#1b3b30;font-size:12px}.cj-request small{display:block;color:#7a877d;font-size:10px;line-height:1.6;margin-top:4px}.cj-review-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.cj-review-actions button{border:1px solid #d7e0d7;background:#fff;color:#234638;padding:9px 12px;border-radius:3px;font-size:10px;font-weight:750;cursor:pointer}.cj-review-actions button:first-child{background:#173d33;color:#fff;border-color:#173d33}.cj-note.error{color:#a14f3d}.cj-note.success{color:#356346}@media(max-width:600px){.cj-heading{display:block}.cj-pill{display:inline-block;margin:8px 0}.cj-form{grid-template-columns:1fr}}
+.cj-readonly-test{display:grid;gap:10px;margin-top:18px;padding:16px;border:1px solid #dce5dc;background:#fbfcf9}.cj-readonly-test h3{margin:0;color:#18372f;font:600 17px Georgia,serif}.cj-readonly-test p{margin:0;color:#718078;font-size:11px;line-height:1.6}.cj-readonly-test label{display:grid;gap:6px;color:#43584b;font-size:10px;font-weight:750}.cj-readonly-test input,.cj-readonly-test select,.cj-readonly-test textarea{width:100%;min-width:0;padding:10px;border:1px solid #dfe5dc;background:#fff;color:#203a30;font:12px monospace}.cj-readonly-test button{min-height:42px;padding:10px 14px;background:#173d33;border:0;border-radius:3px;color:#fff;font-size:11px;font-weight:750}.cj-readonly-test button:disabled{opacity:.5}.cj-readonly-test pre{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f4ef;padding:12px;color:#33483d;font-size:10px;line-height:1.5}@media(max-width:600px){.cj-readonly-test{padding:12px}}.cj-registration{margin-top:24px}.cj-heading{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cj-heading h2{font:400 29px/1.1 Georgia,serif;color:#18372f;margin:8px 0 10px}.cj-heading p,.cj-note{font-size:12px;line-height:1.7;color:#718078;max-width:700px}.cj-pill{border:1px solid #e7d9b9;padding:8px 10px;color:#8b6725;font-size:9px;font-weight:800;white-space:nowrap}.cj-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;background:#f7f8f4;border:1px solid #e7ebe4}.cj-form label{display:grid;gap:6px;font-size:10px;font-weight:750;color:#43584b}.cj-form input,.cj-form select{height:43px;width:100%;min-width:0;border:1px solid #dfe5dc;background:#fff;padding:0 10px;border-radius:3px;color:#203a30}.cj-submit{min-height:44px;background:#173d33;border:0;border-radius:3px;color:#fff;font-size:11px;font-weight:750;cursor:pointer}.cj-submit:disabled{opacity:.6}.cj-list{display:grid;gap:9px;margin-top:15px}.cj-market-summary{grid-column:1/-1;display:grid;gap:6px;padding:12px;background:#fff;border:1px solid #e7ebe4;color:#43584b;font-size:11px}.cj-market-summary span{line-height:1.7;color:#718078}.cj-request{border:1px solid #e7ebe4;padding:13px}.cj-request strong{display:block;color:#1b3b30;font-size:12px}.cj-request small{display:block;color:#7a877d;font-size:10px;line-height:1.6;margin-top:4px}.cj-review-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.cj-review-actions button{border:1px solid #d7e0d7;background:#fff;color:#234638;padding:9px 12px;border-radius:3px;font-size:10px;font-weight:750;cursor:pointer}.cj-review-actions button:first-child{background:#173d33;color:#fff;border-color:#173d33}.cj-note.error{color:#a14f3d}.cj-note.success{color:#356346}@media(max-width:600px){.cj-heading{display:block}.cj-pill{display:inline-block;margin:8px 0}.cj-form{grid-template-columns:1fr}}
 </style>
 <script>
   import { supabase } from "../../lib/supabase";
@@ -177,10 +186,51 @@
     } else if (!(data.feeds ?? []).length) {
       secretStatus.textContent += " CJ reports no product feeds for the joined advertisers currently returned.";
     }
+    const duottsProgram = (data.programs ?? []).find((item) => item.id === "d2e782e8-ae47-4b29-8223-7b66b03b83c5");
+    testCountry.replaceChildren();
+    for (const code of duottsProgram?.serviceable_country_codes ?? []) {
+      if (!(data.countries ?? []).some((country) => country.code === code)) continue;
+      const option = document.createElement("option");
+      option.value = code;
+      option.textContent = code;
+      testCountry.append(option);
+    }
+    if (!testCountry.options.length) {
+      const option = document.createElement("option"); option.value = ""; option.textContent = "No verified DUOTTS markets available"; testCountry.append(option);
+    }
+    runTest.disabled = !data.credentialConfigured || !duottsProgram?.market_terms_verified || !testCountry.value;
     renderRequests(data.requests);
     root.removeAttribute("hidden");
     loading = false;
   }
+  const testCountry = document.querySelector("#cj-test-country") as HTMLSelectElement;
+  const testCategoryIds = document.querySelector("#cj-test-category-ids") as HTMLInputElement;
+  const testCategoryMap = document.querySelector("#cj-test-category-map") as HTMLTextAreaElement;
+  const runTest = document.querySelector("#cj-run-readonly-test") as HTMLButtonElement;
+  const testResult = document.querySelector("#cj-readonly-result") as HTMLElement;
+  runTest?.addEventListener("click", async () => {
+    const ids = testCategoryIds.value.split(",").map((value) => Number(value.trim()));
+    let categoryMap;
+    try { categoryMap = JSON.parse(testCategoryMap.value); }
+    catch { testResult.textContent = "Invalid JSON in category mapping. No request was sent."; return; }
+    if (!testCountry.value || !ids.length || ids.some((id) => !Number.isSafeInteger(id) || id < 0) ||
+        !categoryMap || typeof categoryMap !== "object" || Array.isArray(categoryMap)) {
+      testResult.textContent = "Enter an approved country, numeric taxonomy IDs and a valid JSON category map. No request was sent.";
+      return;
+    }
+    runTest.disabled = true;
+    testResult.textContent = "Running CJ live feed diagnostic… This is read-only.";
+    try {
+      const { data, error } = await supabase.functions.invoke("autobot-admin-connectors", {
+        body: { action: "run_readonly_feed_test", targetCountry: testCountry.value,
+          allowedGoogleCategoryIds: ids, categoryMap }
+      });
+      if (error || data?.error) throw new Error(data?.error || error.message || "Diagnostic failed.");
+      testResult.textContent = JSON.stringify(data, null, 2);
+    } catch (error) {
+      testResult.textContent = error instanceof Error ? error.message : "Diagnostic failed.";
+    } finally { runTest.disabled = false; }
+  });
   window.addEventListener("godfirstdeals:admin-ready", () => { void load(); });
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
