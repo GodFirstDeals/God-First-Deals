@@ -309,7 +309,7 @@ function moneyValue(value) {
 export async function discoverCjFeedCategories({
   token, feedId, advertiserId, targetCountry, limit = 50,
   fetchImpl = fetch, timeoutMs = 20000,
-} = {}) {
+}) {
   if (typeof token !== "string" || !token.trim()) {
     throw new Error("CJ_API_TOKENS is not configured in the Edge Function environment.");
   }
