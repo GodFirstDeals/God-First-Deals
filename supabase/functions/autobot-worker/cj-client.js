@@ -455,17 +455,27 @@ export async function importCjProductFeedPage({
 }
 
 /**
- * @param {{ token?: string, feedId?: string, advertiserId?: string, targetCountry?: string,
- *   allowedGoogleCategoryIds?: number[], categoryMap?: Record<string,string>, pageSize?: number,
- *   fetchImpl?: typeof fetch, timeoutMs?: number }} options
+ * @typedef {Object} CjFeedOptions
+ * @property {string} token
+ * @property {string} feedId
+ * @property {string} advertiserId
+ * @property {string} targetCountry
+ * @property {number[]} allowedGoogleCategoryIds
+ * @property {{[key: string]: string}} categoryMap
+ * @property {number} [pageSize]
+ * @property {typeof fetch} [fetchImpl]
+ * @property {number} [timeoutMs]
+ *
  * Reads every page CJ exposes through offset pagination. CJ's documented
  * offset window ends at 10,000; larger feeds are explicitly reported as
  * incomplete instead of silently importing only the first page.
+ * @param {CjFeedOptions} options
  */
-export async function importCjProductFeed({
-  token, feedId, advertiserId, targetCountry, allowedGoogleCategoryIds,
-  categoryMap, pageSize = 50, fetchImpl = fetch, timeoutMs = 20000,
-} = {}) {
+export async function importCjProductFeed(options) {
+  const {
+    token, feedId, advertiserId, targetCountry, allowedGoogleCategoryIds,
+    categoryMap, pageSize = 50, fetchImpl = fetch, timeoutMs = 20000,
+  } = options;
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 50) {
     throw new Error("CJ import page size must be between 1 and 50.");
   }
