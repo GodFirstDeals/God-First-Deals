@@ -352,3 +352,16 @@ test("rejects invalid discovery inputs before contacting CJ", async () => {
   }), /numeric identifiers/);
   assert.equal(called, false);
 });
+
+
+test("surfaces CJ GraphQL validation errors without exposing request credentials", async () => {
+  const opts = options({
+    fetchImpl: async () => new Response(JSON.stringify({
+      errors: [{ message: "Unknown argument targetCountry on field products.", extensions: { code: "GRAPHQL_VALIDATION_FAILED" } }],
+    }), { status: 200 }),
+  });
+  await assert.rejects(
+    importCjProductFeedPage(opts),
+    /Unknown argument targetCountry on field products.*GRAPHQL_VALIDATION_FAILED/
+  );
+});

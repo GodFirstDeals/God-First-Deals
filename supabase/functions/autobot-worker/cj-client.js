@@ -3,6 +3,17 @@ const CJ_PROPERTY_ID = "101953001";
 const CJ_GRAPHQL_URL = "https://ads.api.cj.com/query";
 const CJ_ADVERTISER_LOOKUP_URL = "https://advertiser-lookup.api.cj.com/v2/advertiser-lookup";
 
+function graphqlErrorSummary(errors, fallback) {
+  if (!Array.isArray(errors) || errors.length === 0) return fallback;
+  const messages = errors.slice(0, 3).map((item) => {
+    const message = String(item?.message ?? "Unknown GraphQL error").replace(/\s+/g, " ").trim();
+    const path = Array.isArray(item?.path) ? " [" + item.path.join(".") + "]" : "";
+    const code = item?.extensions?.code ? " (" + String(item.extensions.code).slice(0, 60) + ")" : "";
+    return (message.slice(0, 220) + code + path).slice(0, 300);
+  });
+  return fallback + ": " + messages.join(" | ").slice(0, 700);
+}
+
 function xmlText(block, tag) {
   const match = block.match(new RegExp("<" + tag + ">([\\s\\S]*?)</" + tag + ">"));
   if (!match) return "";
@@ -108,7 +119,7 @@ export async function getCjConnectionSummary({
     throw new Error("CJ Product Feed API returned an unreadable response.");
   }
   if (Array.isArray(parsed.errors) && parsed.errors.length) {
-    throw new Error("CJ Product Feed API rejected the feed-summary query.");
+    throw new Error(graphqlErrorSummary(parsed.errors, "CJ Product Feed API rejected the feed-summary query"));
   }
   const feedResult = parsed?.data?.productFeeds;
   if (!feedResult || !Array.isArray(feedResult.resultList)) {
@@ -174,7 +185,7 @@ export async function inspectCjProductSearchSchema({ token, fetchImpl = fetch, t
     let parsed;
     try { parsed = JSON.parse(body); } catch { throw new Error("CJ GraphQL schema response was unreadable."); }
     if (Array.isArray(parsed.errors) && parsed.errors.length) {
-      throw new Error("CJ GraphQL schema inspection was rejected by the API.");
+      throw new Error(graphqlErrorSummary(parsed.errors, "CJ GraphQL schema inspection was rejected by the API"));
     }
     return parsed.data;
   };
@@ -337,7 +348,7 @@ export async function discoverCjFeedCategories({
     throw new Error("CJ category discovery response was unreadable.");
   }
   if (Array.isArray(parsed.errors) && parsed.errors.length) {
-    throw new Error("CJ rejected the read-only category discovery query.");
+    throw new Error(graphqlErrorSummary(parsed.errors, "CJ rejected the read-only category discovery query"));
   }
   const result = parsed?.data?.products;
   if (!result || !Array.isArray(result.resultList)) {
@@ -472,7 +483,7 @@ export async function importCjProductFeedPage({
     throw new Error("CJ product search returned an unreadable response.");
   }
   if (Array.isArray(parsed.errors) && parsed.errors.length) {
-    throw new Error("CJ rejected the product search or product-specific link query.");
+    throw new Error(graphqlErrorSummary(parsed.errors, "CJ rejected the product search or product-specific link query"));
   }
   const result = parsed?.data?.products;
   if (!result || !Array.isArray(result.resultList)) {
