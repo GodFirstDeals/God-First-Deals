@@ -98,6 +98,74 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  if (body.action === "run_readonly_feed_test") {
+    // This diagnostic is deliberately pinned to the verified DUOTTS advertiser/feed.
+    // It cannot activate a connector, create staging rows, generate links or publish.
+    const programId = "d2e782e8-ae47-4b29-8223-7b66b03b83c5";
+    const advertiserId = "8060577";
+    const feedId = "17377704";
+    const targetCountry = String(body.targetCountry ?? "").trim().toUpperCase();
+    const categoryIds = body.allowedGoogleCategoryIds;
+    const categoryMap = body.categoryMap;
+    if (!/^[A-Z]{2}$/.test(targetCountry) || !Array.isArray(categoryIds) ||
+        !categoryIds.length || categoryIds.length > 30 ||
+        categoryIds.some((id: unknown) => !Number.isSafeInteger(Number(id)) || Number(id) < 0) ||
+        !categoryMap || typeof categoryMap !== "object" || Array.isArray(categoryMap)) {
+      return json({ error: "Choose an approved country and provide valid explicit Google taxonomy IDs and category mappings." }, 400);
+    }
+    const { data: program, error: programError } = await db.from("affiliate_programs")
+      .select("id,network,is_active").eq("id", programId).maybeSingle();
+    if (programError) return json({ error: "Unable to verify the DUOTTS programme." }, 500);
+    if (!program || program.network !== "cj" || program.is_active !== true) {
+      return json({ error: "The verified DUOTTS CJ programme is not active. Test blocked." }, 409);
+    }
+    const { data: terms, error: termsError } = await db.from("affiliate_program_terms")
+      .select("verification_status,source_url,reviewed_at,expires_at,terms_data")
+      .eq("affiliate_program_id", programId).maybeSingle();
+    if (termsError) return json({ error: "Unable to verify current DUOTTS terms." }, 500);
+    const rawCodes = terms?.terms_data?.serviceable_country_codes;
+    const reviewedAt = Date.parse(terms?.reviewed_at ?? "");
+    const expiresAt = terms?.expires_at ? Date.parse(terms.expires_at) : null;
+    let source;
+    try { source = new URL(terms?.source_url ?? ""); } catch { source = null; }
+    const validCodes = Array.isArray(rawCodes) && rawCodes.length > 0 &&
+      rawCodes.every((code: unknown) => typeof code === "string" && /^[A-Z]{2}$/.test(code)) &&
+      new Set(rawCodes).size === rawCodes.length;
+    if (terms?.verification_status !== "verified" || source?.protocol !== "https:" ||
+        !Number.isFinite(reviewedAt) || reviewedAt > Date.now() || Date.now() - reviewedAt > 90 * 86400000 ||
+        (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) ||
+        !validCodes || !rawCodes.includes(targetCountry)) {
+      return json({ error: "The selected country is not in the current verified DUOTTS allowlist, or the terms need review." }, 409);
+    }
+    const workerSecret = Deno.env.get("AUTOBOT_CRON_SECRET");
+    if (!workerSecret?.trim() || !Deno.env.get("CJ_API_TOKENS")?.trim()) {
+      return json({ error: "The private CJ diagnostic service is not configured." }, 503);
+    }
+    try {
+      const response = await fetch(url + "/functions/v1/autobot-worker", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-autobot-secret": workerSecret },
+        body: JSON.stringify({
+          jobType: "cj_product_feed_readonly_test", programId, advertiserId, feedId,
+          targetCountry, allowedGoogleCategoryIds: categoryIds, categoryMap,
+        }),
+      });
+      const result = await response.json();
+      return json({
+        ...result,
+        workerHttpStatus: response.status,
+        readOnly: true,
+        databaseWritesPerformed: false,
+        trackingClicksGenerated: false,
+        connectorActivationPerformed: false,
+        publicationPerformed: false,
+      }, response.ok ? 200 : response.status);
+    } catch (error) {
+      return json({ error: "The read-only CJ diagnostic could not be reached: " + String(error?.message ?? error).slice(0, 180),
+        readOnly: true, databaseWritesPerformed: false, connectorActivationPerformed: false, publicationPerformed: false }, 502);
+    }
+  }
+
   if (body.action === "review_registration") {
     const requestId = String(body.requestId ?? "");
     const decision = String(body.decision ?? "");
