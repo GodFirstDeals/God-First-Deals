@@ -43,7 +43,7 @@ Deno.serve(async (req: Request) => {
   let payload: { jobType?: string };
   try { payload = await req.json(); } catch { return json({ error: "Expected JSON request body." }, 400); }
   const jobType = payload.jobType;
-  if (jobType !== "sourcing" && jobType !== "price_refresh" && jobType !== "cj_connection_test" && jobType !== "cj_product_schema_test" && jobType !== "cj_product_import_preview") {
+  if (jobType !== "sourcing" && jobType !== "price_refresh" && jobType !== "cj_connection_test" && jobType !== "cj_product_schema_test" && jobType !== "cj_product_import_preview" && jobType !== "cj_product_feed_readonly_test") {
     return json({ error: "jobType must be sourcing, price_refresh, cj_connection_test, or cj_product_schema_test, or cj_product_import_preview." }, 400);
   }
 
@@ -57,6 +57,88 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+
+
+  if (jobType === "cj_product_feed_readonly_test") {
+    const feedId = String(payload.feedId ?? "");
+    const advertiserId = String(payload.advertiserId ?? "");
+    const programId = String(payload.programId ?? "");
+    const targetCountry = String(payload.targetCountry ?? "").toUpperCase();
+    const categoryIds = payload.allowedGoogleCategoryIds;
+    const categoryMap = payload.categoryMap;
+    if (!/^\\d+$/.test(feedId) || !/^\\d+$/.test(advertiserId) ||
+        !/^[0-9a-f-]{36}$/i.test(programId) || !/^[A-Z]{2}$/.test(targetCountry) ||
+        !Array.isArray(categoryIds) || !categoryIds.length ||
+        !categoryMap || typeof categoryMap !== "object" || Array.isArray(categoryMap)) {
+      return json({ status: "invalid_request", reason: "A feed, advertiser, programme, destination country and explicit approved taxonomy mapping are required.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 400);
+    }
+
+    // Read-only diagnostic: verify current programme terms and the complete
+    // allowlist without requiring connector activation or an affiliate account.
+    const { data: program, error: programError } = await db.from("affiliate_programs")
+      .select("id,network,is_active").eq("id", programId).maybeSingle();
+    if (programError) return json({ status: "verification_failed", reason: "Unable to verify the CJ programme.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 500);
+    if (!program || !program.is_active || String(program.network).toLowerCase() !== "cj") {
+      return json({ status: "blocked", reason: "The selected CJ programme is not active.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 409);
+    }
+    const { data: terms, error: termsError } = await db.from("affiliate_program_terms")
+      .select("verification_status,source_url,reviewed_at,expires_at,terms_data")
+      .eq("affiliate_program_id", programId).maybeSingle();
+    if (termsError) return json({ status: "verification_failed", reason: "Unable to verify current CJ advertiser terms.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 500);
+    const now = Date.now();
+    const reviewedAt = Date.parse(terms?.reviewed_at ?? "");
+    const expiresAt = terms?.expires_at ? Date.parse(terms.expires_at) : null;
+    let termsSource;
+    try { termsSource = new URL(terms?.source_url ?? ""); } catch { termsSource = null; }
+    const rawCodes = terms?.terms_data?.serviceable_country_codes;
+    const validCodes = Array.isArray(rawCodes) && rawCodes.length > 0 &&
+      rawCodes.every((value) => typeof value === "string" && /^[A-Z]{2}$/.test(value));
+    const allowlist = validCodes ? [...new Set(rawCodes)].sort() : [];
+    if (terms?.verification_status !== "verified" || termsSource?.protocol !== "https:" ||
+        !Number.isFinite(reviewedAt) || reviewedAt > now || now - reviewedAt > 90 * 24 * 60 * 60 * 1000 ||
+        (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= now)) ||
+        !validCodes || allowlist.length !== rawCodes.length || !allowlist.includes(targetCountry)) {
+      return json({ status: "blocked", reason: "Current verified advertiser terms do not authorise this exact destination country.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 409);
+    }
+    const { data: activeCountries, error: countriesError } = await db.from("countries")
+      .select("code").eq("is_active", true).in("code", allowlist);
+    if (countriesError) return json({ status: "verification_failed", reason: "Unable to verify the complete active country directory.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 500);
+    const activeCodes = new Set((activeCountries ?? []).map((item) => item.code));
+    const missingCodes = allowlist.filter((code) => !activeCodes.has(code));
+    if (missingCodes.length) {
+      return json({ status: "blocked", reason: "The full advertiser allowlist is not represented in the active country directory.", missingCountryCodes: missingCodes, readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 409);
+    }
+
+    let cjSummary;
+    try {
+      cjSummary = await getCjConnectionSummary({ token: Deno.env.get("CJ_API_TOKENS") });
+    } catch (error) {
+      return json({ status: "connection_failed", error: String(error?.message ?? error).slice(0, 250), readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 502);
+    }
+    const joined = (cjSummary.advertisers ?? []).some((item) => item.advertiserId === advertiserId);
+    const feed = (cjSummary.feeds ?? []).some((item) => item.feedId === feedId && item.advertiserId === advertiserId);
+    if (!joined || !feed) {
+      return json({ status: "blocked", reason: "CJ does not currently confirm this advertiser is joined and active and that this feed belongs to it.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 409);
+    }
+
+    try {
+      const result = await importCjProductFeed({
+        token: Deno.env.get("CJ_API_TOKENS"), feedId, advertiserId, targetCountry,
+        allowedGoogleCategoryIds: categoryIds, categoryMap,
+      });
+      return json({
+        status: result.complete ? "read_only_feed_test_passed" : "read_only_feed_test_incomplete",
+        readOnly: true,
+        databaseWritesPerformed: false,
+        trackingClicksGenerated: false,
+        publicationPerformed: false,
+        advertiserCountryAllowlist: allowlist,
+        result,
+      }, result.complete ? 200 : 409);
+    } catch (error) {
+      return json({ status: "read_only_feed_test_failed", error: String(error?.message ?? error).slice(0, 300), readOnly: true, databaseWritesPerformed: false, trackingClicksGenerated: false, publicationPerformed: false }, 502);
+    }
+  }
 
   if (jobType === "cj_product_import_preview") {
     const { data: connectors, error: connectorError } = await db
