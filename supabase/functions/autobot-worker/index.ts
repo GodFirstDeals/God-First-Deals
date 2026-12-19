@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
     const targetCountry = String(payload.targetCountry ?? "").toUpperCase();
     const categoryIds = payload.allowedGoogleCategoryIds;
     const categoryMap = payload.categoryMap;
-    if (!/^\\d+$/.test(feedId) || !/^\\d+$/.test(advertiserId) ||
+    if (!/^\d+$/.test(feedId) || !/^\d+$/.test(advertiserId) ||
         !/^[0-9a-f-]{36}$/i.test(programId) || !/^[A-Z]{2}$/.test(targetCountry) ||
         !Array.isArray(categoryIds) || !categoryIds.length ||
         !categoryMap || typeof categoryMap !== "object" || Array.isArray(categoryMap)) {
