@@ -348,7 +348,7 @@ test("rejects invalid discovery inputs before contacting CJ", async () => {
   let called = false;
   await assert.rejects(discoverCjFeedCategories({
     token: "test-token", feedId: "bad", advertiserId: "8024378", targetCountry: "DE",
-    fetchImpl: async () => { called = true; },
+    fetchImpl: async () => { called = true; return new Response("{}", { status: 200 }); },
   }), /numeric identifiers/);
   assert.equal(called, false);
 });
