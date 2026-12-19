@@ -230,7 +230,7 @@ test("marks feeds above the CJ offset ceiling incomplete instead of silently tru
   assert.equal(result.status, "product_feed_incomplete");
   assert.equal(result.count, 10050);
   assert.equal(result.totalCount, 10051);
-  assert.match(result.incompleteReason, /token\/full-feed pagination is required/);
+  assert.match(String(result.incompleteReason), /token\/full-feed pagination is required/);
   assert.equal(result.databaseWritesPerformed, false);
 });
 
