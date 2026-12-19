@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { importCjProductFeedPage } from "../supabase/functions/autobot-worker/cj-client.js";
+import { importCjProductFeedPage, cjCandidateIdempotencyKey } from "../supabase/functions/autobot-worker/cj-client.js";
 
 const baseProduct = {
   id: "991001",
@@ -271,4 +271,41 @@ test("rejects a short page before the declared total is reached", async () => {
     } } }), { status: 200 }),
   });
   await assert.rejects(importCjProductFeed(opts), /short page before totalCount/);
+});
+
+
+test("uses stable retry keys while isolating the same product across destination countries", () => {
+  const first = cjCandidateIdempotencyKey("900100", "991001", "de");
+  const retry = cjCandidateIdempotencyKey("900100", "991001", "DE");
+  const otherCountry = cjCandidateIdempotencyKey("900100", "991001", "FR");
+  assert.equal(first, "cj:900100:991001:DE");
+  assert.equal(retry, first);
+  assert.notEqual(otherCountry, first);
+  assert.throws(() => cjCandidateIdempotencyKey("900100", "991001", "DEU"), /ISO alpha-2/);
+});
+
+test("keeps all 26 advertiser markets as independent product-country queries", async () => {
+  const markets = ["AT","BE","BG","CZ","DE","DK","EE","ES","FI","FR","GB","GR","HR","HU","IE","IT","LT","LU","LV","NL","PL","PT","RO","SE","SI","SK"];
+  const requested = [];
+  for (const country of markets) {
+    const fetchImpl = async (_url, init) => {
+      const query = JSON.parse(init.body).query;
+      const requestedCountry = query.match(/targetCountry: "([A-Z]{2})"/)?.[1];
+      requested.push(requestedCountry);
+      const product = { ...baseProduct, targetCountry: requestedCountry, serviceableAreas: [requestedCountry] };
+      return new Response(JSON.stringify({ data: { products: {
+        totalCount: 1, count: 1, resultList: [product],
+      } } }), { status: 200 });
+    };
+    const result = await importCjProductFeed({
+      token:"test-token", feedId:"900100", advertiserId:"8024378",
+      targetCountry:country, allowedGoogleCategoryIds:[123],
+      categoryMap:{"123":"fashion"}, fetchImpl,
+    });
+    assert.equal(result.complete, true);
+    assert.equal(result.targetCountry, country);
+    assert.equal(result.candidates[0].targetCountry, country);
+    assert.equal(result.candidates[0].publishable, false);
+  }
+  assert.deepEqual(requested, markets);
 });
