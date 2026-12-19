@@ -218,9 +218,13 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({ jobType: "cj_category_discovery_readonly", programId, advertiserId, feedId, targetCountry }),
       });
       const result = await response.json();
-      return json({ ...result, workerHttpStatus: response.status, readOnly: true,
+      // Keep the admin function response at HTTP 200 so supabase-js preserves
+      // the structured worker payload for the UI. The worker's own HTTP status
+      // remains visible as workerHttpStatus and the domain status/reason is
+      // displayed instead of the generic "Edge Function returned a non-2xx".
+      return json({ ...result, workerHttpStatus: response.status, upstreamOk: response.ok, readOnly: true,
         databaseWritesPerformed: false, trackingClicksGenerated: false,
-        connectorActivationPerformed: false, publicationPerformed: false }, response.ok ? 200 : response.status);
+        connectorActivationPerformed: false, publicationPerformed: false }, 200);
     } catch (error) {
       return json({ error: "Read-only category discovery could not be reached: " + String(error?.message ?? error).slice(0, 180),
         readOnly: true, databaseWritesPerformed: false, connectorActivationPerformed: false, publicationPerformed: false }, 502);
