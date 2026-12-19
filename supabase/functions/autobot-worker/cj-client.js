@@ -298,25 +298,13 @@ function moneyValue(value) {
   return null;
 }
 
-/**
- * Retrieves one bounded page from an explicitly selected, joined CJ feed and
- * requests the publisher's product-specific click URL in the same product
- * result. It never follows the click URL, so it cannot create a tracking click.
- *
- * categoryMap must map the feed's Google taxonomy IDs to canonical categories
- * from the importer-safe subset. Other categories are excluded before staging.
- * Product and seller ratings, image rights, delivery, taxes and import terms
- * are not supplied by this API response and remain unverified.
- *
- * @param {{ token?: string, feedId: string, advertiserId: string, targetCountry: string,
- *   allowedGoogleCategoryIds: number[], categoryMap: Record<string,string>,
- *   limit?: number, offset?: number, fetchImpl?: typeof fetch, timeoutMs?: number }} options
- */
 
 /**
  * Read-only category discovery for one joined CJ feed and destination market.
  * Requests a bounded product sample without category filters or linkCode fields.
  * It never creates tracking URLs, writes to the database, or publishes products.
+ * @param {{ token?: string, feedId: string, advertiserId: string, targetCountry: string,
+ *   limit?: number, fetchImpl?: typeof fetch, timeoutMs?: number }} options
  */
 export async function discoverCjFeedCategories({
   token, feedId, advertiserId, targetCountry, limit = 50,
@@ -402,6 +390,20 @@ export async function discoverCjFeedCategories({
   };
 }
 
+/**
+ * Retrieves one bounded page from an explicitly selected, joined CJ feed and
+ * requests the publisher's product-specific click URL in the same product
+ * result. It never follows the click URL, so it cannot create a tracking click.
+ *
+ * categoryMap must map the feed's Google taxonomy IDs to canonical categories
+ * from the importer-safe subset. Other categories are excluded before staging.
+ * Product and seller ratings, image rights, delivery, taxes and import terms
+ * are not supplied by this API response and remain unverified.
+ *
+ * @param {{ token?: string, feedId: string, advertiserId: string, targetCountry: string,
+ *   allowedGoogleCategoryIds: number[], categoryMap: Record<string,string>,
+ *   limit?: number, offset?: number, fetchImpl?: typeof fetch, timeoutMs?: number }} options
+ */
 export async function importCjProductFeedPage({
   token,
   feedId,
