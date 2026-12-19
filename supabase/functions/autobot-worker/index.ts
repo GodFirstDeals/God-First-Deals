@@ -107,7 +107,7 @@ Deno.serve(async (req: Request) => {
 
     // Only administrator-verified mappings for this exact CJ programme/feed may be used.
     const { data: mappings, error: mappingError } = await db.from("affiliate_category_mappings")
-      .select("google_product_category_id,site_category_id")
+      .select("source_category_id,google_product_category_id,site_category_id")
       .eq("network", "cj").eq("affiliate_program_id", programId)
       .eq("feed_id", feedId).eq("mapping_status", "verified");
     if (mappingError) return json({ status: "mapping_lookup_failed", reason: "Unable to load verified category mappings.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 500);
@@ -121,7 +121,8 @@ Deno.serve(async (req: Request) => {
     for (const mapping of mappings ?? []) {
       const slug = activeCategoryById.get(mapping.site_category_id);
       const taxonomyId = Number(mapping.google_product_category_id);
-      if (!slug || !Number.isSafeInteger(taxonomyId) || taxonomyId < 0 || categoryMap[String(taxonomyId)]) {
+      if (!slug || !Number.isSafeInteger(taxonomyId) || taxonomyId < 0 ||
+          String(mapping.source_category_id) !== String(taxonomyId) || categoryMap[String(taxonomyId)]) {
         return json({ status: "blocked", reason: "A verified category mapping is invalid, duplicated or points to an inactive site category.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 409);
       }
       categoryMap[String(taxonomyId)] = slug;
