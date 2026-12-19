@@ -460,6 +460,39 @@ Deno.serve(async (req: Request) => {
   const countryMarkets = countryCodes.map((code: string) => activeByCode.get(code));
   const primaryCountryCode = countryCodes[0];
 
+  // Make registration submission idempotent. A verified request for the same
+  // programme/feed/primary market already represents the full country allowlist.
+  // Return that record instead of surfacing a database unique-constraint error.
+  const { data: existingRequest, error: existingRequestError } = await db.from("autobot_connector_requests")
+    .select("id,advertiser_name,feed_name,destination_country_code,status,verification,created_at")
+    .eq("program_id", program.id)
+    .eq("feed_id", feedId)
+    .eq("destination_country_code", primaryCountryCode)
+    .maybeSingle();
+  if (existingRequestError) {
+    return json({ error: "Unable to check the existing CJ registration request. No new request was created." }, 500);
+  }
+  if (existingRequest) {
+    const existingMarkets = existingRequest.verification?.destinationCountryCodes;
+    const sameAllowlist = Array.isArray(existingMarkets) &&
+      existingMarkets.length === countryCodes.length &&
+      countryCodes.every((code: string) => existingMarkets.includes(code));
+    return json({
+      status: existingRequest.status,
+      request: existingRequest,
+      alreadyExists: true,
+      allowlistMatchesCurrentTerms: sameAllowlist,
+      message: existingRequest.status === "approved"
+        ? "This CJ advertiser/feed registration is already approved. Its saved country allowlist is shown below; no duplicate request was created and approval does not activate the connector or publish products."
+        : existingRequest.status === "pending_review"
+          ? "A registration request for this CJ advertiser/feed is already awaiting review. No duplicate request was created."
+          : "A previous registration request already exists with status " + existingRequest.status + ". No duplicate request was created; review its status before taking further action.",
+      connectorActivationPerformed: false,
+      productImportPerformed: false,
+      publicationPerformed: false,
+    });
+  }
+
   const { data: request, error: insertError } = await db.from("autobot_connector_requests")
     .insert({
       provider_name: "cj",
@@ -489,7 +522,28 @@ Deno.serve(async (req: Request) => {
     .single();
 
   if (insertError) {
-    if (insertError.code === "23505") return json({ error: "A registration request for this advertiser, feed and country already exists." }, 409);
+    if (insertError.code === "23505") {
+      // Another request may have been created between the pre-check and insert.
+      const { data: racedRequest } = await db.from("autobot_connector_requests")
+        .select("id,advertiser_name,feed_name,destination_country_code,status,verification,created_at")
+        .eq("program_id", program.id)
+        .eq("feed_id", feedId)
+        .eq("destination_country_code", primaryCountryCode)
+        .maybeSingle();
+      if (racedRequest) {
+        return json({
+          status: racedRequest.status,
+          request: racedRequest,
+          alreadyExists: true,
+          message: racedRequest.status === "approved"
+            ? "This CJ advertiser/feed registration is already approved. No duplicate request was created."
+            : "A registration request for this CJ advertiser/feed already exists. No duplicate request was created.",
+          connectorActivationPerformed: false,
+          productImportPerformed: false,
+          publicationPerformed: false,
+        });
+      }
+    }
     return json({ error: "Could not save the connector registration request." }, 500);
   }
 
