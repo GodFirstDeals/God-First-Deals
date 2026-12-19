@@ -93,7 +93,7 @@ test("rejects unknown or unapproved site categories before querying CJ", async (
   await assert.rejects(
     importCjProductFeedPage(options({
       categoryMap: { "123": "unmapped-category" },
-      fetchImpl: async () => { called = true; },
+      fetchImpl: async () => { called = true; return new Response("{}", { status: 200 }); },
     })),
     /approved site category/
   );
