@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { importCjProductFeedPage } from "../supabase/functions/autobot-worker/cj-client.js";
+import { importCjProductFeedPage, cjCandidateIdempotencyKey } from "../supabase/functions/autobot-worker/cj-client.js";
 
 const baseProduct = {
   id: "991001",
@@ -182,4 +182,130 @@ test("does not treat a malformed tracking URL as a generated affiliate link", as
 test("rejects oversized pages and unbounded offsets", async () => {
   await assert.rejects(importCjProductFeedPage(options({ limit: 51 })), /between 1 and 50/);
   await assert.rejects(importCjProductFeedPage(options({ offset: 10001 })), /between 0 and 10000/);
+});
+
+import { importCjProductFeed } from "../supabase/functions/autobot-worker/cj-client.js";
+
+function pagedOptions(totalCount, overrides = {}) {
+  const requestedOffsets = [];
+  const fetchImpl = async (_url, init) => {
+    const query = JSON.parse(init.body).query;
+    const offset = Number(query.match(/offset: (\d+)/)?.[1] ?? 0);
+    const limit = Number(query.match(/limit: (\d+)/)?.[1] ?? 50);
+    requestedOffsets.push(offset);
+    const count = Math.max(0, Math.min(limit, totalCount - offset));
+    const products = Array.from({ length: count }, (_, index) => ({
+      ...baseProduct,
+      id: String(991001 + offset + index),
+    }));
+    return new Response(JSON.stringify({ data: { products: {
+      totalCount, count, resultList: products,
+    } } }), { status: 200 });
+  };
+  return {
+    token: "test-token", feedId: "900100", advertiserId: "8024378",
+    targetCountry: "US", allowedGoogleCategoryIds: [123],
+    categoryMap: { "123": "fashion" }, pageSize: 50, fetchImpl,
+    requestedOffsets, ...overrides,
+  };
+}
+
+test("paginates all CJ pages and returns complete feed totals", async () => {
+  const opts = pagedOptions(121);
+  const result = await importCjProductFeed(opts);
+  assert.deepEqual(opts.requestedOffsets, [0, 50, 100]);
+  assert.equal(result.complete, true);
+  assert.equal(result.count, 121);
+  assert.equal(result.totalCount, 121);
+  assert.equal(result.pageCount, 3);
+  assert.equal(result.candidates.length, 121);
+  assert.equal(result.databaseWritesPerformed, false);
+  assert.equal(result.publicationPerformed, false);
+});
+
+test("marks feeds above the CJ offset ceiling incomplete instead of silently truncating", async () => {
+  const opts = pagedOptions(10051);
+  const result = await importCjProductFeed(opts);
+  assert.equal(result.complete, false);
+  assert.equal(result.status, "product_feed_incomplete");
+  assert.equal(result.count, 10050);
+  assert.equal(result.totalCount, 10051);
+  assert.match(String(result.incompleteReason), /token\/full-feed pagination is required/);
+  assert.equal(result.databaseWritesPerformed, false);
+});
+
+test("rejects changing totals during pagination", async () => {
+  const opts = pagedOptions(75, {
+    fetchImpl: async (_url, init) => {
+      const query = JSON.parse(init.body).query;
+      const offset = Number(query.match(/offset: (\d+)/)?.[1] ?? 0);
+      const count = offset === 0 ? 50 : 25;
+      const totalCount = offset === 0 ? 75 : 76;
+      return new Response(JSON.stringify({ data: { products: {
+        totalCount, count, resultList: Array.from({length: count}, (_, i) => ({
+          ...baseProduct, id: String(991001 + offset + i),
+        })),
+      } } }), { status: 200 });
+    },
+  });
+  await assert.rejects(importCjProductFeed(opts), /totalCount changed/);
+});
+
+test("rejects duplicate products returned across CJ pages", async () => {
+  const opts = pagedOptions(51, {
+    fetchImpl: async () => new Response(JSON.stringify({ data: { products: {
+      totalCount: 51, count: 50,
+      resultList: Array.from({length: 50}, () => ({ ...baseProduct })),
+    } } }), { status: 200 }),
+  });
+  await assert.rejects(importCjProductFeed(opts), /duplicate product across pages/);
+});
+
+test("rejects a short page before the declared total is reached", async () => {
+  const opts = pagedOptions(80, {
+    fetchImpl: async () => new Response(JSON.stringify({ data: { products: {
+      totalCount: 80, count: 20,
+      resultList: Array.from({length: 20}, (_, i) => ({
+        ...baseProduct, id: String(991001 + i),
+      })),
+    } } }), { status: 200 }),
+  });
+  await assert.rejects(importCjProductFeed(opts), /short page before totalCount/);
+});
+
+
+test("uses stable retry keys while isolating the same product across destination countries", () => {
+  const first = cjCandidateIdempotencyKey("900100", "991001", "de");
+  const retry = cjCandidateIdempotencyKey("900100", "991001", "DE");
+  const otherCountry = cjCandidateIdempotencyKey("900100", "991001", "FR");
+  assert.equal(first, "cj:900100:991001:DE");
+  assert.equal(retry, first);
+  assert.notEqual(otherCountry, first);
+  assert.throws(() => cjCandidateIdempotencyKey("900100", "991001", "DEU"), /ISO alpha-2/);
+});
+
+test("keeps all 26 advertiser markets as independent product-country queries", async () => {
+  const markets = ["AT","BE","BG","CZ","DE","DK","EE","ES","FI","FR","GB","GR","HR","HU","IE","IT","LT","LU","LV","NL","PL","PT","RO","SE","SI","SK"];
+  const requested = [];
+  for (const country of markets) {
+    const fetchImpl = async (_url, init) => {
+      const query = JSON.parse(init.body).query;
+      const requestedCountry = query.match(/targetCountry: "([A-Z]{2})"/)?.[1];
+      requested.push(requestedCountry);
+      const product = { ...baseProduct, targetCountry: requestedCountry, serviceableAreas: [requestedCountry] };
+      return new Response(JSON.stringify({ data: { products: {
+        totalCount: 1, count: 1, resultList: [product],
+      } } }), { status: 200 });
+    };
+    const result = await importCjProductFeed({
+      token:"test-token", feedId:"900100", advertiserId:"8024378",
+      targetCountry:country, allowedGoogleCategoryIds:[123],
+      categoryMap:{"123":"fashion"}, fetchImpl,
+    });
+    assert.equal(result.complete, true);
+    assert.equal(result.targetCountry, country);
+    assert.equal(result.candidates[0].targetCountry, country);
+    assert.equal(result.candidates[0].publishable, false);
+  }
+  assert.deepEqual(requested, markets);
 });

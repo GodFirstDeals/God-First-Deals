@@ -453,3 +453,96 @@ export async function importCjProductFeedPage({
     publicationPerformed: false,
   };
 }
+
+/**
+ * @typedef {Object} CjFeedOptions
+ * @property {string} token
+ * @property {string} feedId
+ * @property {string} advertiserId
+ * @property {string} targetCountry
+ * @property {number[]} allowedGoogleCategoryIds
+ * @property {{[key: string]: string}} categoryMap
+ * @property {number} [pageSize]
+ * @property {typeof fetch} [fetchImpl]
+ * @property {number} [timeoutMs]
+ *
+ * Reads every page CJ exposes through offset pagination. CJ's documented
+ * offset window ends at 10,000; larger feeds are explicitly reported as
+ * incomplete instead of silently importing only the first page.
+ * @param {CjFeedOptions} options
+ */
+export async function importCjProductFeed(options) {
+  const {
+    token, feedId, advertiserId, targetCountry, allowedGoogleCategoryIds,
+    categoryMap, pageSize = 50, fetchImpl = fetch, timeoutMs = 20000,
+  } = options;
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 50) {
+    throw new Error("CJ import page size must be between 1 and 50.");
+  }
+  const pages = [];
+  const seen = new Set();
+  let offset = 0;
+  let expectedTotal = null;
+  let complete = false;
+
+  while (offset <= 10000) {
+    const page = await importCjProductFeedPage({
+      token, feedId, advertiserId, targetCountry, allowedGoogleCategoryIds,
+      categoryMap, limit: pageSize, offset, fetchImpl, timeoutMs,
+    });
+    if (expectedTotal === null) expectedTotal = page.totalCount;
+    if (page.totalCount !== expectedTotal) {
+      throw new Error("CJ feed totalCount changed during pagination; import is incomplete.");
+    }
+    if (page.count !== page.candidates.length + page.filteredCount) {
+      throw new Error("CJ page count does not match returned, filtered and candidate records.");
+    }
+    for (const candidate of page.candidates) {
+      const id = candidate.externalProductId;
+      if (id && seen.has(id)) throw new Error("CJ returned a duplicate product across pages.");
+      if (id) seen.add(id);
+    }
+    pages.push(page);
+    if (offset + page.count >= expectedTotal) {
+      complete = true;
+      break;
+    }
+    if (page.count === 0 || page.count < pageSize) {
+      throw new Error("CJ returned a short page before totalCount was reached; import is incomplete.");
+    }
+    offset += page.count;
+  }
+
+  const candidates = pages.flatMap((page) => page.candidates);
+  const recordsRead = pages.reduce((sum, page) => sum + page.count, 0);
+  const filteredCount = pages.reduce((sum, page) => sum + page.filteredCount, 0);
+  return {
+    status: complete ? "product_feed_imported" : "product_feed_incomplete",
+    complete,
+    incompleteReason: complete ? null : "CJ offset pagination reached its documented 10,000 offset ceiling; token/full-feed pagination is required for the remaining records.",
+    feedId: String(feedId),
+    advertiserId: String(advertiserId),
+    targetCountry: String(targetCountry).toUpperCase(),
+    totalCount: expectedTotal ?? 0,
+    count: recordsRead,
+    pageCount: pages.length,
+    candidates,
+    filteredCount,
+    heldCount: candidates.filter((item) => item.stageStatus === "held").length,
+    awaitingEvidenceCount: candidates.filter((item) => item.stageStatus === "awaiting_independent_evidence").length,
+    trackingClicksGenerated: false,
+    databaseWritesPerformed: false,
+    publicationPerformed: false,
+  };
+}
+
+
+export function cjCandidateIdempotencyKey(feedId, productId, countryCode) {
+  const feed = requiredString(String(feedId ?? ""), "CJ feed ID");
+  const product = requiredString(String(productId ?? ""), "CJ product ID");
+  const country = requiredString(String(countryCode ?? ""), "Destination country").toUpperCase();
+  if (!/^\d+$/.test(feed) || !/^\d+$/.test(product) || !/^[A-Z]{2}$/.test(country)) {
+    throw new Error("CJ staging identity requires numeric feed/product IDs and an ISO alpha-2 country.");
+  }
+  return ["cj", feed, product, country].join(":");
+}
