@@ -1,7 +1,7 @@
 // @ts-nocheck
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
-import { getCjConnectionSummary, inspectCjProductSearchSchema, importCjProductFeed } from "./cj-client.js";
+import { getCjConnectionSummary, inspectCjProductSearchSchema, importCjProductFeed, cjCandidateIdempotencyKey } from "./cj-client.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://godfirstdeals.com",
@@ -215,7 +215,7 @@ Deno.serve(async (req: Request) => {
             program_id: program.id,
             account_id: account.id,
             external_product_id: candidate.externalProductId,
-            idempotency_key: ["cj", feedId, candidate.externalProductId, countryCode].join(":"),
+            idempotency_key: cjCandidateIdempotencyKey(feedId, candidate.externalProductId, countryCode),
             candidate_data: candidate,
             affiliate_data: {
               url: candidate.affiliateUrl,
