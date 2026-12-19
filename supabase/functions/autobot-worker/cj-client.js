@@ -455,8 +455,8 @@ export async function importCjProductFeedPage({
 }
 
 /**
- * @param {{ token?: string, feedId: string, advertiserId: string, targetCountry: string,
- *   allowedGoogleCategoryIds: number[], categoryMap: Record<string,string>, pageSize?: number,
+ * @param {{ token?: string, feedId?: string, advertiserId?: string, targetCountry?: string,
+ *   allowedGoogleCategoryIds?: number[], categoryMap?: Record<string,string>, pageSize?: number,
  *   fetchImpl?: typeof fetch, timeoutMs?: number }} options
  * Reads every page CJ exposes through offset pagination. CJ's documented
  * offset window ends at 10,000; larger feeds are explicitly reported as
