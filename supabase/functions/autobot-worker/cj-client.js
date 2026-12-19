@@ -541,7 +541,7 @@ export function cjCandidateIdempotencyKey(feedId, productId, countryCode) {
   const feed = requiredString(String(feedId ?? ""), "CJ feed ID");
   const product = requiredString(String(productId ?? ""), "CJ product ID");
   const country = requiredString(String(countryCode ?? ""), "Destination country").toUpperCase();
-  if (!/^\\d+$/.test(feed) || !/^\\d+$/.test(product) || !/^[A-Z]{2}$/.test(country)) {
+  if (!/^\d+$/.test(feed) || !/^\d+$/.test(product) || !/^[A-Z]{2}$/.test(country)) {
     throw new Error("CJ staging identity requires numeric feed/product IDs and an ISO alpha-2 country.");
   }
   return ["cj", feed, product, country].join(":");
