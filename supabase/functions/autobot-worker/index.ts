@@ -1,7 +1,7 @@
 // @ts-nocheck
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
-import { getCjConnectionSummary, inspectCjProductSearchSchema, importCjProductFeedPage } from "./cj-client.js";
+import { getCjConnectionSummary, inspectCjProductSearchSchema, importCjProductFeed } from "./cj-client.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://godfirstdeals.com",
@@ -190,15 +190,18 @@ Deno.serve(async (req: Request) => {
     try {
       const marketImports = [];
       for (const countryCode of verifiedCountryCodes) {
-        const imported = await importCjProductFeedPage({
+        const imported = await importCjProductFeed({
           token: Deno.env.get("CJ_API_TOKENS"),
           feedId,
           advertiserId,
           targetCountry: countryCode,
           allowedGoogleCategoryIds,
           categoryMap,
-          limit: 50,
+          pageSize: 50,
         });
+        if (!imported.complete) {
+          throw new Error("CJ feed pagination is incomplete for " + countryCode + ": " + imported.incompleteReason);
+        }
         marketImports.push({ countryCode, imported });
       }
 
