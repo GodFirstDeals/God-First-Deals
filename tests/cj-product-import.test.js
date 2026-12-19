@@ -74,7 +74,7 @@ test("requires every selected taxonomy ID to map to a supported site category", 
   await assert.rejects(
     importCjProductFeedPage(options({
       categoryMap: {},
-      fetchImpl: async () => { called = true; },
+      fetchImpl: async () => { called = true; return new Response("{}", { status: 200 }); },
     })),
     /map to an approved site category/
   );
