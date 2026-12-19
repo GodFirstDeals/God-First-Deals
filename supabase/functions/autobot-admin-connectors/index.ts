@@ -147,12 +147,31 @@ Deno.serve(async (req: Request) => {
     const siteCategorySlug = String(body.siteCategorySlug ?? "").trim();
     let evidence;
     try { evidence = new URL(String(body.evidenceUrl ?? "")); } catch { evidence = null; }
+    const officialTaxonomyUrl = "https://www.google.com/basepages/producttype/taxonomy-with-ids.en-US.txt";
     if (!/^[0-9a-f-]{36}$/i.test(programId) || !/^\d+$/.test(feedId) ||
         !/^\d+$/.test(sourceCategoryId) || !sourceCategoryName ||
         !Number.isSafeInteger(googleCategoryId) || googleCategoryId < 0 ||
-        sourceCategoryId !== String(googleCategoryId) || evidence?.protocol !== "https:" ||
+        sourceCategoryId !== String(googleCategoryId) || evidence?.toString() !== officialTaxonomyUrl ||
         !APPROVED_CATEGORY_SLUGS.has(siteCategorySlug)) {
-      return json({ error: "Provide the CJ programme/feed, numeric Google taxonomy ID, category name, an existing site category and an HTTPS evidence URL." }, 400);
+      return json({ error: "Use the official Google taxonomy file URL, an exact numeric Google taxonomy ID and name, and an approved active site category." }, 400);
+    }
+    // Verify the supplied ID/name pair against Google's live official taxonomy file;
+    // never trust administrator-entered taxonomy labels without source validation.
+    let taxonomyResponse: Response;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try { taxonomyResponse = await fetch(officialTaxonomyUrl, { signal: controller.signal, headers: { Accept: "text/plain" } }); }
+      finally { clearTimeout(timeout); }
+    } catch {
+      return json({ error: "Google's official taxonomy file could not be reached. No mapping was saved; retry when the source is available." }, 503);
+    }
+    if (!taxonomyResponse.ok) return json({ error: "Google's official taxonomy source returned an error. No mapping was saved." }, 503);
+    const taxonomyText = await taxonomyResponse.text();
+    const officialLine = taxonomyText.split(/\r?\n/).find((line) => line.startsWith(String(googleCategoryId) + " - "));
+    const officialName = officialLine?.slice(String(googleCategoryId).length + 3).trim();
+    if (!officialName || officialName.toLocaleLowerCase() !== sourceCategoryName.toLocaleLowerCase()) {
+      return json({ error: "The taxonomy ID and category name do not exactly match Google's official taxonomy file. No mapping was saved.", verified: false }, 409);
     }
     const [{ data: program, error: programError }, { data: category, error: categoryError }] = await Promise.all([
       db.from("affiliate_programs").select("id,network,is_active").eq("id", programId).maybeSingle(),
