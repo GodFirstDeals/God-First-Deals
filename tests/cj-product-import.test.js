@@ -183,3 +183,92 @@ test("rejects oversized pages and unbounded offsets", async () => {
   await assert.rejects(importCjProductFeedPage(options({ limit: 51 })), /between 1 and 50/);
   await assert.rejects(importCjProductFeedPage(options({ offset: 10001 })), /between 0 and 10000/);
 });
+
+import { importCjProductFeed } from "../supabase/functions/autobot-worker/cj-client.js";
+
+function pagedOptions(totalCount, overrides = {}) {
+  const requestedOffsets = [];
+  const fetchImpl = async (_url, init) => {
+    const query = JSON.parse(init.body).query;
+    const offset = Number(query.match(/offset: (\\d+)/)?.[1] ?? 0);
+    const limit = Number(query.match(/limit: (\\d+)/)?.[1] ?? 50);
+    requestedOffsets.push(offset);
+    const count = Math.max(0, Math.min(limit, totalCount - offset));
+    const products = Array.from({ length: count }, (_, index) => ({
+      ...baseProduct,
+      id: String(991001 + offset + index),
+    }));
+    return new Response(JSON.stringify({ data: { products: {
+      totalCount, count, resultList: products,
+    } } }), { status: 200 });
+  };
+  return {
+    token: "test-token", feedId: "900100", advertiserId: "8024378",
+    targetCountry: "US", allowedGoogleCategoryIds: [123],
+    categoryMap: { "123": "fashion" }, pageSize: 50, fetchImpl,
+    requestedOffsets, ...overrides,
+  };
+}
+
+test("paginates all CJ pages and returns complete feed totals", async () => {
+  const opts = pagedOptions(121);
+  const result = await importCjProductFeed(opts);
+  assert.deepEqual(opts.requestedOffsets, [0, 50, 100]);
+  assert.equal(result.complete, true);
+  assert.equal(result.count, 121);
+  assert.equal(result.totalCount, 121);
+  assert.equal(result.pageCount, 3);
+  assert.equal(result.candidates.length, 121);
+  assert.equal(result.databaseWritesPerformed, false);
+  assert.equal(result.publicationPerformed, false);
+});
+
+test("marks feeds above the CJ offset ceiling incomplete instead of silently truncating", async () => {
+  const opts = pagedOptions(10051);
+  const result = await importCjProductFeed(opts);
+  assert.equal(result.complete, false);
+  assert.equal(result.status, "product_feed_incomplete");
+  assert.equal(result.count, 10050);
+  assert.equal(result.totalCount, 10051);
+  assert.match(result.incompleteReason, /token\/full-feed pagination is required/);
+  assert.equal(result.databaseWritesPerformed, false);
+});
+
+test("rejects changing totals during pagination", async () => {
+  const opts = pagedOptions(75, {
+    fetchImpl: async (_url, init) => {
+      const query = JSON.parse(init.body).query;
+      const offset = Number(query.match(/offset: (\\d+)/)?.[1] ?? 0);
+      const count = offset === 0 ? 50 : 25;
+      const totalCount = offset === 0 ? 75 : 76;
+      return new Response(JSON.stringify({ data: { products: {
+        totalCount, count, resultList: Array.from({length: count}, (_, i) => ({
+          ...baseProduct, id: String(991001 + offset + i),
+        })),
+      } } }), { status: 200 });
+    },
+  });
+  await assert.rejects(importCjProductFeed(opts), /totalCount changed/);
+});
+
+test("rejects duplicate products returned across CJ pages", async () => {
+  const opts = pagedOptions(51, {
+    fetchImpl: async () => new Response(JSON.stringify({ data: { products: {
+      totalCount: 51, count: 50,
+      resultList: Array.from({length: 50}, () => ({ ...baseProduct })),
+    } } }), { status: 200 }),
+  });
+  await assert.rejects(importCjProductFeed(opts), /duplicate product across pages/);
+});
+
+test("rejects a short page before the declared total is reached", async () => {
+  const opts = pagedOptions(80, {
+    fetchImpl: async () => new Response(JSON.stringify({ data: { products: {
+      totalCount: 80, count: 20,
+      resultList: Array.from({length: 20}, (_, i) => ({
+        ...baseProduct, id: String(991001 + i),
+      })),
+    } } }), { status: 200 }),
+  });
+  await assert.rejects(importCjProductFeed(opts), /short page before totalCount/);
+});
