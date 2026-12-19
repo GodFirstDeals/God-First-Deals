@@ -332,7 +332,7 @@ test("discovers real feed category IDs and sample product titles without link ge
   };
   const result = await discoverCjFeedCategories(opts);
   const query = JSON.parse(requestBody).query;
-  assert.match(query, /adIds: \\["900100"\\]/);
+  assert.match(query, /adIds: \["900100"\]/);
   assert.match(query, /targetCountry: "DE"/);
   assert.doesNotMatch(query, /googleProductCategoryIds:/);
   assert.doesNotMatch(query, /linkCode/);
