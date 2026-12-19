@@ -328,7 +328,7 @@ export async function discoverCjFeedCategories({
   const selectedFeed = requiredString(String(feedId ?? ""), "Approved CJ feed ID");
   const selectedAdvertiser = requiredString(String(advertiserId ?? ""), "Joined CJ advertiser ID");
   const country = requiredString(String(targetCountry ?? ""), "Target country").toUpperCase();
-  if (!/^\\d+$/.test(selectedFeed) || !/^\\d+$/.test(selectedAdvertiser)) {
+  if (!/^\d+$/.test(selectedFeed) || !/^\d+$/.test(selectedAdvertiser)) {
     throw new Error("CJ feed and advertiser IDs must be numeric identifiers.");
   }
   if (!/^[A-Z]{2}$/.test(country)) throw new Error("Target country must be an ISO alpha-2 code.");
@@ -364,7 +364,7 @@ export async function discoverCjFeedCategories({
   const categories = new Map();
   const samples = result.resultList.map((product) => {
     const ids = Array.isArray(product.googleProductCategoryIds)
-      ? [...new Set(product.googleProductCategoryIds.map((value) => String(value)).filter((value) => /^\\d+$/.test(value)))]
+      ? [...new Set(product.googleProductCategoryIds.map((value) => String(value)).filter((value) => /^\d+$/.test(value)))]
       : [];
     for (const id of ids) {
       const current = categories.get(id) ?? { sourceCategoryId: id, productCountInSample: 0, sampleProductTitles: [] };
