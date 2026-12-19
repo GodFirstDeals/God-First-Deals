@@ -43,7 +43,7 @@ Deno.serve(async (req: Request) => {
   let payload: { jobType?: string };
   try { payload = await req.json(); } catch { return json({ error: "Expected JSON request body." }, 400); }
   const jobType = payload.jobType;
-  if (jobType !== "sourcing" && jobType !== "price_refresh" && jobType !== "cj_connection_test" && jobType !== "cj_product_schema_test" && jobType !== "cj_product_import_preview" && jobType !== "cj_product_feed_readonly_test") {
+  if (jobType !== "sourcing" && jobType !== "price_refresh" && jobType !== "cj_connection_test" && jobType !== "cj_product_schema_test" && jobType !== "cj_product_import_preview" && jobType !== "cj_product_feed_readonly_test" && jobType !== "cj_category_discovery_readonly") {
     return json({ error: "jobType must be sourcing, price_refresh, cj_connection_test, cj_product_schema_test, cj_product_import_preview, or cj_product_feed_readonly_test, or cj_category_discovery_readonly." }, 400);
   }
 
