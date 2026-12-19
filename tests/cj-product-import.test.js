@@ -62,7 +62,7 @@ test("requires an explicit approved taxonomy filter before querying CJ", async (
   await assert.rejects(
     importCjProductFeedPage(options({
       allowedGoogleCategoryIds: [],
-      fetchImpl: async () => { called = true; },
+      fetchImpl: async () => { called = true; return new Response("{}", { status: 200 }); },
     })),
     /taxonomy ID is required/
   );
