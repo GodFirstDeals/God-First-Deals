@@ -65,7 +65,7 @@ Deno.serve(async (req: Request) => {
     const advertiserId = String(payload.advertiserId ?? "");
     const programId = String(payload.programId ?? "");
     const targetCountry = String(payload.targetCountry ?? "").toUpperCase();
-    if (!/^\\d+$/.test(feedId) || !/^\\d+$/.test(advertiserId) ||
+    if (!/^\d+$/.test(feedId) || !/^\d+$/.test(advertiserId) ||
         !/^[0-9a-f-]{36}$/i.test(programId) || !/^[A-Z]{2}$/.test(targetCountry)) {
       return json({ status: "invalid_request", reason: "A feed, advertiser, programme and destination country are required.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 400);
     }
