@@ -2,6 +2,42 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 
+const APPROVED_CATEGORY_SLUGS = new Set([
+  "fashion",
+  "shoes",
+  "bags-and-luggage",
+  "jewelry-and-watches",
+  "fashion-accessories",
+  "beauty-and-personal-care",
+  "home-and-living",
+  "home-decor",
+  "furniture",
+  "kitchen-and-dining",
+  "bedding-and-bath",
+  "home-storage-and-organization",
+  "home-appliances",
+  "lighting",
+  "garden-and-outdoor-living",
+  "consumer-electronics",
+  "computers-and-accessories",
+  "phones-and-accessories",
+  "audio-and-headphones",
+  "cameras-and-photography",
+  "office-supplies",
+  "stationery-and-school-supplies",
+  "books-and-media",
+  "toys-and-games",
+  "educational-products",
+  "baby-and-child-care",
+  "sports-and-fitness",
+  "outdoor-recreation",
+  "musical-instruments",
+  "arts-and-crafts",
+  "pet-supplies",
+  "automotive-accessories",
+  "packaged-food-and-pantry"
+]);
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://godfirstdeals.com",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -44,7 +80,7 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json({ error: "Expected JSON request body." }, 400); }
 
   if (body.action === "list") {
-    const [programs, requests, countries, programTerms] = await Promise.all([
+    const [programs, requests, countries, programTerms, categories, categoryMappings] = await Promise.all([
       db.from("affiliate_programs").select("id,name,network,is_active")
         .ilike("network", "cj").eq("is_active", true).order("name"),
       db.from("autobot_connector_requests")
@@ -53,8 +89,10 @@ Deno.serve(async (req: Request) => {
       db.from("countries").select("code,name,currency_code")
         .eq("is_active", true).order("name"),
       db.from("affiliate_program_terms").select("affiliate_program_id,verification_status,source_url,reviewed_at,expires_at,terms_data"),
+      db.from("categories").select("id,slug").eq("is_active", true).in("slug", [...APPROVED_CATEGORY_SLUGS]).order("slug"),
+      db.from("affiliate_category_mappings").select("id,network,affiliate_program_id,feed_id,source_category_id,source_category_name,google_product_category_id,site_category_id,mapping_status,evidence_url,verified_at").eq("network", "cj").order("source_category_name"),
     ]);
-    if (programs.error || requests.error || countries.error || programTerms.error) return json({ error: "Unable to load CJ connector registration records, advertiser terms and active market countries." }, 500);
+    if (programs.error || requests.error || countries.error || programTerms.error || categories.error || categoryMappings.error) return json({ error: "Unable to load CJ connector registration records, advertiser terms, markets and category mappings." }, 500);
     const termsByProgram = new Map((programTerms.data ?? []).map((item: any) => [item.affiliate_program_id, item]));
     const programmeOptions = (programs.data ?? []).map((item: any) => {
       const terms: any = termsByProgram.get(item.id);
@@ -91,11 +129,75 @@ Deno.serve(async (req: Request) => {
       programs: programmeOptions,
       requests: requests.data ?? [],
       countries: countries.data ?? [],
+      categories: categories.data ?? [],
+      categoryMappings: categoryMappings.data ?? [],
       ...connection,
       credentialConfigured: Boolean(Deno.env.get("CJ_API_TOKENS")?.trim()),
       credentialSecretName: "CJ_API_TOKENS",
       connectorActivationPerformed: false,
     });
+  }
+
+  if (body.action === "save_category_mapping") {
+    const programId = String(body.programId ?? "");
+    const feedId = String(body.feedId ?? "");
+    const sourceCategoryId = String(body.sourceCategoryId ?? "").trim();
+    const sourceCategoryName = String(body.sourceCategoryName ?? "").trim().slice(0, 180);
+    const googleCategoryId = Number(body.googleProductCategoryId);
+    const siteCategorySlug = String(body.siteCategorySlug ?? "").trim();
+    let evidence;
+    try { evidence = new URL(String(body.evidenceUrl ?? "")); } catch { evidence = null; }
+    const officialTaxonomyUrl = "https://www.google.com/basepages/producttype/taxonomy-with-ids.en-US.txt";
+    if (!/^[0-9a-f-]{36}$/i.test(programId) || !/^\d+$/.test(feedId) ||
+        !/^\d+$/.test(sourceCategoryId) || !sourceCategoryName ||
+        !Number.isSafeInteger(googleCategoryId) || googleCategoryId < 0 ||
+        sourceCategoryId !== String(googleCategoryId) || evidence?.toString() !== officialTaxonomyUrl ||
+        !APPROVED_CATEGORY_SLUGS.has(siteCategorySlug)) {
+      return json({ error: "Use the official Google taxonomy file URL, an exact numeric Google taxonomy ID and name, and an approved active site category." }, 400);
+    }
+    // Verify the supplied ID/name pair against Google's live official taxonomy file;
+    // never trust administrator-entered taxonomy labels without source validation.
+    let taxonomyResponse: Response;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try { taxonomyResponse = await fetch(officialTaxonomyUrl, { signal: controller.signal, headers: { Accept: "text/plain" } }); }
+      finally { clearTimeout(timeout); }
+    } catch {
+      return json({ error: "Google's official taxonomy file could not be reached. No mapping was saved; retry when the source is available." }, 503);
+    }
+    if (!taxonomyResponse.ok) return json({ error: "Google's official taxonomy source returned an error. No mapping was saved." }, 503);
+    const taxonomyText = await taxonomyResponse.text();
+    const officialLine = taxonomyText.split(/\r?\n/).find((line) => line.startsWith(String(googleCategoryId) + " - "));
+    const officialName = officialLine?.slice(String(googleCategoryId).length + 3).trim();
+    if (!officialName || officialName.toLocaleLowerCase() !== sourceCategoryName.toLocaleLowerCase()) {
+      return json({ error: "The taxonomy ID and category name do not exactly match Google's official taxonomy file. No mapping was saved.", verified: false }, 409);
+    }
+    const [{ data: program, error: programError }, { data: category, error: categoryError }] = await Promise.all([
+      db.from("affiliate_programs").select("id,network,is_active").eq("id", programId).maybeSingle(),
+      db.from("categories").select("id,slug").eq("slug", siteCategorySlug).eq("is_active", true).maybeSingle(),
+    ]);
+    if (programError || categoryError) return json({ error: "Unable to validate the selected programme or site category." }, 500);
+    if (!program || program.network !== "cj" || !program.is_active || !category) {
+      return json({ error: "Only an active CJ programme and active God First Deals category can be mapped." }, 409);
+    }
+    const { data: existing, error: existingError } = await db.from("affiliate_category_mappings")
+      .select("id").eq("network", "cj").eq("affiliate_program_id", programId)
+      .eq("feed_id", feedId).eq("source_category_id", sourceCategoryId).maybeSingle();
+    if (existingError) return json({ error: "Unable to check for an existing category mapping." }, 500);
+    const values = {
+      network: "cj", affiliate_program_id: programId, feed_id: feedId,
+      source_category_id: sourceCategoryId, source_category_name: sourceCategoryName,
+      google_product_category_id: googleCategoryId, site_category_id: category.id,
+      mapping_status: "verified", evidence_url: evidence.toString(),
+      verified_at: new Date().toISOString(), verified_by: userData.user.id,
+      updated_at: new Date().toISOString(),
+    };
+    const saved = existing
+      ? await db.from("affiliate_category_mappings").update(values).eq("id", existing.id).select("id,network,affiliate_program_id,feed_id,source_category_id,source_category_name,google_product_category_id,site_category_id,mapping_status,evidence_url,verified_at").single()
+      : await db.from("affiliate_category_mappings").insert(values).select("id,network,affiliate_program_id,feed_id,source_category_id,source_category_name,google_product_category_id,site_category_id,mapping_status,evidence_url,verified_at").single();
+    if (saved.error) return json({ error: "Could not save the verified category mapping." }, 500);
+    return json({ mapping: saved.data, verified: true, message: "Category mapping saved as verified for this CJ feed. It will be used by read-only diagnostics and future imports." });
   }
 
   if (body.action === "run_readonly_feed_test") {
@@ -105,13 +207,8 @@ Deno.serve(async (req: Request) => {
     const advertiserId = "8060577";
     const feedId = "17377704";
     const targetCountry = String(body.targetCountry ?? "").trim().toUpperCase();
-    const categoryIds = body.allowedGoogleCategoryIds;
-    const categoryMap = body.categoryMap;
-    if (!/^[A-Z]{2}$/.test(targetCountry) || !Array.isArray(categoryIds) ||
-        !categoryIds.length || categoryIds.length > 30 ||
-        categoryIds.some((id: unknown) => !Number.isSafeInteger(Number(id)) || Number(id) < 0) ||
-        !categoryMap || typeof categoryMap !== "object" || Array.isArray(categoryMap)) {
-      return json({ error: "Choose an approved country and provide valid explicit Google taxonomy IDs and category mappings." }, 400);
+    if (!/^[A-Z]{2}$/.test(targetCountry)) {
+      return json({ error: "Choose a destination country from the verified DUOTTS allowlist." }, 400);
     }
     const { data: program, error: programError } = await db.from("affiliate_programs")
       .select("id,network,is_active").eq("id", programId).maybeSingle();
@@ -147,7 +244,7 @@ Deno.serve(async (req: Request) => {
         headers: { "Content-Type": "application/json", "x-autobot-secret": workerSecret },
         body: JSON.stringify({
           jobType: "cj_product_feed_readonly_test", programId, advertiserId, feedId,
-          targetCountry, allowedGoogleCategoryIds: categoryIds, categoryMap,
+          targetCountry,
         }),
       });
       const result = await response.json();

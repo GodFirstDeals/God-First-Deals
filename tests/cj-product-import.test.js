@@ -82,11 +82,17 @@ test("requires every selected taxonomy ID to map to a supported site category", 
 });
 
 
-test("rejects taxonomy mappings outside the importer-safe category subset before querying CJ", async () => {
+test("accepts canonical categories across the expanded God First Deals catalogue", async () => {
+  const opts = options({ categoryMap: { "123": "consumer-electronics" } });
+  const result = await importCjProductFeedPage(opts);
+  assert.equal(result.candidates[0].category, "consumer-electronics");
+});
+
+test("rejects unknown or unapproved site categories before querying CJ", async () => {
   let called = false;
   await assert.rejects(
     importCjProductFeedPage(options({
-      categoryMap: { "123": "consumer-electronics" },
+      categoryMap: { "123": "unmapped-category" },
       fetchImpl: async () => { called = true; },
     })),
     /approved site category/

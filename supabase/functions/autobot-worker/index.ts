@@ -64,13 +64,9 @@ Deno.serve(async (req: Request) => {
     const advertiserId = String(payload.advertiserId ?? "");
     const programId = String(payload.programId ?? "");
     const targetCountry = String(payload.targetCountry ?? "").toUpperCase();
-    const categoryIds = payload.allowedGoogleCategoryIds;
-    const categoryMap = payload.categoryMap;
     if (!/^\d+$/.test(feedId) || !/^\d+$/.test(advertiserId) ||
-        !/^[0-9a-f-]{36}$/i.test(programId) || !/^[A-Z]{2}$/.test(targetCountry) ||
-        !Array.isArray(categoryIds) || !categoryIds.length ||
-        !categoryMap || typeof categoryMap !== "object" || Array.isArray(categoryMap)) {
-      return json({ status: "invalid_request", reason: "A feed, advertiser, programme, destination country and explicit approved taxonomy mapping are required.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 400);
+        !/^[0-9a-f-]{36}$/i.test(programId) || !/^[A-Z]{2}$/.test(targetCountry)) {
+      return json({ status: "invalid_request", reason: "A feed, advertiser, programme and destination country are required.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 400);
     }
 
     // Read-only diagnostic: verify current programme terms and the complete
@@ -109,6 +105,33 @@ Deno.serve(async (req: Request) => {
       return json({ status: "blocked", reason: "The full advertiser allowlist is not represented in the active country directory.", missingCountryCodes: missingCodes, readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 409);
     }
 
+    // Only administrator-verified mappings for this exact CJ programme/feed may be used.
+    const { data: mappings, error: mappingError } = await db.from("affiliate_category_mappings")
+      .select("source_category_id,google_product_category_id,site_category_id")
+      .eq("network", "cj").eq("affiliate_program_id", programId)
+      .eq("feed_id", feedId).eq("mapping_status", "verified");
+    if (mappingError) return json({ status: "mapping_lookup_failed", reason: "Unable to load verified category mappings.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 500);
+    const siteCategoryIds = [...new Set((mappings ?? []).map((row) => row.site_category_id))];
+    const { data: siteCategories, error: categoryError } = siteCategoryIds.length
+      ? await db.from("categories").select("id,slug").eq("is_active", true).in("id", siteCategoryIds)
+      : { data: [], error: null };
+    if (categoryError) return json({ status: "mapping_lookup_failed", reason: "Unable to verify mapped God First Deals categories.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 500);
+    const activeCategoryById = new Map((siteCategories ?? []).map((row) => [row.id, row.slug]));
+    const categoryMap = {};
+    for (const mapping of mappings ?? []) {
+      const slug = activeCategoryById.get(mapping.site_category_id);
+      const taxonomyId = Number(mapping.google_product_category_id);
+      if (!slug || !Number.isSafeInteger(taxonomyId) || taxonomyId < 0 ||
+          String(mapping.source_category_id) !== String(taxonomyId) || categoryMap[String(taxonomyId)]) {
+        return json({ status: "blocked", reason: "A verified category mapping is invalid, duplicated or points to an inactive site category.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 409);
+      }
+      categoryMap[String(taxonomyId)] = slug;
+    }
+    const categoryIds = Object.keys(categoryMap).map(Number);
+    if (!categoryIds.length) {
+      return json({ status: "category_mapping_required", reason: "No verified category mappings exist for this CJ feed. Add and verify taxonomy mappings in the admin panel before running the feed test.", readOnly: true, databaseWritesPerformed: false, publicationPerformed: false }, 409);
+    }
+
     let cjSummary;
     try {
       cjSummary = await getCjConnectionSummary({ token: Deno.env.get("CJ_API_TOKENS") });
@@ -128,6 +151,7 @@ Deno.serve(async (req: Request) => {
       });
       return json({
         status: result.complete ? "read_only_feed_test_passed" : "read_only_feed_test_incomplete",
+        verifiedCategoryMappingsUsed: categoryIds.length,
         readOnly: true,
         databaseWritesPerformed: false,
         trackingClicksGenerated: false,
