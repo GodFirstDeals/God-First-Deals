@@ -190,8 +190,8 @@ function pagedOptions(totalCount, overrides = {}) {
   const requestedOffsets = [];
   const fetchImpl = async (_url, init) => {
     const query = JSON.parse(init.body).query;
-    const offset = Number(query.match(/offset: (\\d+)/)?.[1] ?? 0);
-    const limit = Number(query.match(/limit: (\\d+)/)?.[1] ?? 50);
+    const offset = Number(query.match(/offset: (\d+)/)?.[1] ?? 0);
+    const limit = Number(query.match(/limit: (\d+)/)?.[1] ?? 50);
     requestedOffsets.push(offset);
     const count = Math.max(0, Math.min(limit, totalCount - offset));
     const products = Array.from({ length: count }, (_, index) => ({
@@ -238,7 +238,7 @@ test("rejects changing totals during pagination", async () => {
   const opts = pagedOptions(75, {
     fetchImpl: async (_url, init) => {
       const query = JSON.parse(init.body).query;
-      const offset = Number(query.match(/offset: (\\d+)/)?.[1] ?? 0);
+      const offset = Number(query.match(/offset: (\d+)/)?.[1] ?? 0);
       const count = offset === 0 ? 50 : 25;
       const totalCount = offset === 0 ? 75 : 76;
       return new Response(JSON.stringify({ data: { products: {
