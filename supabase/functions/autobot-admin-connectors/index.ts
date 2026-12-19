@@ -200,6 +200,33 @@ Deno.serve(async (req: Request) => {
     return json({ mapping: saved.data, verified: true, message: "Category mapping saved as verified for this CJ feed. It will be used by read-only diagnostics and future imports." });
   }
 
+
+  if (body.action === "discover_feed_categories") {
+    const programId = "d2e782e8-ae47-4b29-8223-7b66b03b83c5";
+    const advertiserId = "8060577";
+    const feedId = "17377704";
+    const targetCountry = String(body.targetCountry ?? "").trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(targetCountry)) return json({ error: "Choose an approved DUOTTS destination country." }, 400);
+    const workerSecret = Deno.env.get("AUTOBOT_CRON_SECRET");
+    if (!workerSecret?.trim() || !Deno.env.get("CJ_API_TOKENS")?.trim()) {
+      return json({ error: "The private CJ category discovery service is not configured.", readOnly: true }, 503);
+    }
+    try {
+      const response = await fetch(url + "/functions/v1/autobot-worker", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-autobot-secret": workerSecret },
+        body: JSON.stringify({ jobType: "cj_category_discovery_readonly", programId, advertiserId, feedId, targetCountry }),
+      });
+      const result = await response.json();
+      return json({ ...result, workerHttpStatus: response.status, readOnly: true,
+        databaseWritesPerformed: false, trackingClicksGenerated: false,
+        connectorActivationPerformed: false, publicationPerformed: false }, response.ok ? 200 : response.status);
+    } catch (error) {
+      return json({ error: "Read-only category discovery could not be reached: " + String(error?.message ?? error).slice(0, 180),
+        readOnly: true, databaseWritesPerformed: false, connectorActivationPerformed: false, publicationPerformed: false }, 502);
+    }
+  }
+
   if (body.action === "run_readonly_feed_test") {
     // This diagnostic is deliberately pinned to the verified DUOTTS advertiser/feed.
     // It cannot activate a connector, create staging rows, generate links or publish.
