@@ -20,6 +20,10 @@
     <h3 id="cj-readonly-title">DUOTTS live feed diagnostic · read-only</h3>
     <p>This checks CJ's live product feed for one approved market. It does not activate the connector, save candidates, generate links or publish products.</p>
     <label>Approved destination country<select id="cj-test-country"><option value="">Loading approved markets…</option></select></label>
+    <h4>Discover actual DUOTTS feed categories</h4>
+    <p>Inspect a sample of the live feed first. This does not need an existing mapping and does not create affiliate links or save products.</p>
+    <button id="cj-discover-categories" type="button" disabled>Discover feed categories (read-only)</button>
+    <pre id="cj-category-discovery-result" role="status" aria-live="polite">Category discovery has not been run.</pre>
     <h4>Verified category mappings for DUOTTS</h4>
     <p>Use the official Google Product Taxonomy reference as evidence. A mapping is used only after it is saved against this exact CJ feed.</p>
     <label>Google taxonomy ID<input id="cj-map-taxonomy-id" inputmode="numeric" placeholder="Numeric Google category ID"></label>
@@ -234,6 +238,7 @@
     }
     const canSaveMapping = Boolean(data.credentialConfigured && duottsProgram?.is_active && mapSiteCategory.options.length);
     saveMapping.disabled = !canSaveMapping;
+    discoverButton.disabled = !data.credentialConfigured || !duottsProgram?.market_terms_verified || !testCountry.value;
     runTest.disabled = !data.credentialConfigured || !duottsProgram?.market_terms_verified || !testCountry.value ||
       !duottsMappings.some((item) => item.mapping_status === "verified");
     renderRequests(data.requests);
@@ -249,6 +254,27 @@
   const mappingList = document.querySelector("#cj-category-mapping-list") as HTMLElement;
   const runTest = document.querySelector("#cj-run-readonly-test") as HTMLButtonElement;
   const testResult = document.querySelector("#cj-readonly-result") as HTMLElement;
+  const discoverButton = document.querySelector("#cj-discover-categories") as HTMLButtonElement;
+  const discoveryResult = document.querySelector("#cj-category-discovery-result") as HTMLElement;
+  discoverButton?.addEventListener("click", async () => {
+    if (!testCountry.value) {
+      discoveryResult.textContent = "Choose an approved DUOTTS destination country. No request was sent.";
+      return;
+    }
+    discoverButton.disabled = true;
+    discoveryResult.textContent = "Reading a bounded sample of the live DUOTTS feed… No products or mappings will be saved.";
+    try {
+      const { data, error } = await supabase.functions.invoke("autobot-admin-connectors", {
+        body: { action: "discover_feed_categories", targetCountry: testCountry.value }
+      });
+      if (error || data?.error) throw new Error(data?.error || error.message || "Category discovery failed.");
+      discoveryResult.textContent = JSON.stringify(data, null, 2);
+    } catch (error) {
+      discoveryResult.textContent = error instanceof Error ? error.message : "Category discovery failed.";
+    } finally {
+      discoverButton.disabled = false;
+    }
+  });
   saveMapping?.addEventListener("click", async () => {
     const taxonomyId = mapTaxonomyId.value.trim();
     const taxonomyName = mapTaxonomyName.value.trim();

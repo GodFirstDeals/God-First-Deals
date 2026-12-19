@@ -298,6 +298,98 @@ function moneyValue(value) {
   return null;
 }
 
+
+/**
+ * Read-only category discovery for one joined CJ feed and destination market.
+ * Requests a bounded product sample without category filters or linkCode fields.
+ * It never creates tracking URLs, writes to the database, or publishes products.
+ * @param {{ token?: string, feedId: string, advertiserId: string, targetCountry: string,
+ *   limit?: number, fetchImpl?: typeof fetch, timeoutMs?: number }} options
+ */
+export async function discoverCjFeedCategories({
+  token, feedId, advertiserId, targetCountry, limit = 50,
+  fetchImpl = fetch, timeoutMs = 20000,
+}) {
+  if (typeof token !== "string" || !token.trim()) {
+    throw new Error("CJ_API_TOKENS is not configured in the Edge Function environment.");
+  }
+  const selectedFeed = requiredString(String(feedId ?? ""), "Approved CJ feed ID");
+  const selectedAdvertiser = requiredString(String(advertiserId ?? ""), "Joined CJ advertiser ID");
+  const country = requiredString(String(targetCountry ?? ""), "Target country").toUpperCase();
+  if (!/^\d+$/.test(selectedFeed) || !/^\d+$/.test(selectedAdvertiser)) {
+    throw new Error("CJ feed and advertiser IDs must be numeric identifiers.");
+  }
+  if (!/^[A-Z]{2}$/.test(country)) throw new Error("Target country must be an ISO alpha-2 code.");
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new Error("Category discovery sample limit must be between 1 and 50.");
+  }
+  const query = 'query { products(companyId: "' + CJ_COMPANY_ID +
+    '", adIds: ["' + selectedFeed + '"], targetCountry: "' + country +
+    '", limit: ' + limit + ', offset: 0) {' +
+    ' totalCount count resultList { id adId advertiserId advertiserName title brand catalogName googleProductCategoryIds targetCountry } } }';
+  const body = await cjFetch(CJ_GRAPHQL_URL, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query }),
+  }, fetchImpl, timeoutMs);
+  let parsed;
+  try { parsed = JSON.parse(body); } catch {
+    throw new Error("CJ category discovery response was unreadable.");
+  }
+  if (Array.isArray(parsed.errors) && parsed.errors.length) {
+    throw new Error("CJ rejected the read-only category discovery query.");
+  }
+  const result = parsed?.data?.products;
+  if (!result || !Array.isArray(result.resultList)) {
+    throw new Error("CJ category discovery did not return a product sample.");
+  }
+  const count = Number(result.count ?? result.resultList.length);
+  const totalCount = Number(result.totalCount ?? count);
+  if (!Number.isInteger(count) || count < 0 || count > limit ||
+      !Number.isInteger(totalCount) || totalCount < count || result.resultList.length !== count) {
+    throw new Error("CJ category discovery returned inconsistent sample totals.");
+  }
+  const categories = new Map();
+  const samples = result.resultList.map((product) => {
+    const ids = Array.isArray(product.googleProductCategoryIds)
+      ? [...new Set(product.googleProductCategoryIds.map((value) => String(value)).filter((value) => /^\d+$/.test(value)))]
+      : [];
+    for (const id of ids) {
+      const current = categories.get(id) ?? { sourceCategoryId: id, productCountInSample: 0, sampleProductTitles: [] };
+      current.productCountInSample += 1;
+      if (current.sampleProductTitles.length < 5 && String(product.title ?? "").trim()) {
+        current.sampleProductTitles.push(String(product.title).trim().slice(0, 180));
+      }
+      categories.set(id, current);
+    }
+    return {
+      productId: String(product.id ?? ""),
+      title: String(product.title ?? "").slice(0, 180),
+      brand: String(product.brand ?? "").slice(0, 100),
+      catalogName: String(product.catalogName ?? "").slice(0, 140),
+      googleProductCategoryIds: ids,
+      advertiserId: String(product.advertiserId ?? ""),
+      feedId: String(product.adId ?? ""),
+      targetCountry: String(product.targetCountry ?? ""),
+    };
+  });
+  return {
+    status: "category_discovery_completed",
+    feedId: selectedFeed,
+    advertiserId: selectedAdvertiser,
+    targetCountry: country,
+    totalFeedProducts: totalCount,
+    sampleCount: count,
+    sampleLimit: limit,
+    categories: [...categories.values()].sort((a, b) => Number(a.sourceCategoryId) - Number(b.sourceCategoryId)),
+    samples,
+    readOnly: true,
+    databaseWritesPerformed: false,
+    trackingClicksGenerated: false,
+    publicationPerformed: false,
+  };
+}
+
 /**
  * Retrieves one bounded page from an explicitly selected, joined CJ feed and
  * requests the publisher's product-specific click URL in the same product

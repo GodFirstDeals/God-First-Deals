@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { importCjProductFeedPage, cjCandidateIdempotencyKey } from "../supabase/functions/autobot-worker/cj-client.js";
+import { importCjProductFeedPage, discoverCjFeedCategories, cjCandidateIdempotencyKey } from "../supabase/functions/autobot-worker/cj-client.js";
 
 const baseProduct = {
   id: "991001",
@@ -62,7 +62,7 @@ test("requires an explicit approved taxonomy filter before querying CJ", async (
   await assert.rejects(
     importCjProductFeedPage(options({
       allowedGoogleCategoryIds: [],
-      fetchImpl: async () => { called = true; },
+      fetchImpl: async () => { called = true; return new Response("{}", { status: 200 }); },
     })),
     /taxonomy ID is required/
   );
@@ -74,7 +74,7 @@ test("requires every selected taxonomy ID to map to a supported site category", 
   await assert.rejects(
     importCjProductFeedPage(options({
       categoryMap: {},
-      fetchImpl: async () => { called = true; },
+      fetchImpl: async () => { called = true; return new Response("{}", { status: 200 }); },
     })),
     /map to an approved site category/
   );
@@ -93,7 +93,7 @@ test("rejects unknown or unapproved site categories before querying CJ", async (
   await assert.rejects(
     importCjProductFeedPage(options({
       categoryMap: { "123": "unmapped-category" },
-      fetchImpl: async () => { called = true; },
+      fetchImpl: async () => { called = true; return new Response("{}", { status: 200 }); },
     })),
     /approved site category/
   );
@@ -314,4 +314,41 @@ test("keeps all 26 advertiser markets as independent product-country queries", a
     assert.equal(result.candidates[0].publishable, false);
   }
   assert.deepEqual(requested, markets);
+});
+
+test("discovers real feed category IDs and sample product titles without link generation or writes", async () => {
+  let requestBody = "";
+  const opts = {
+    token: "test-token", feedId: "900100", advertiserId: "8024378", targetCountry: "DE",
+    fetchImpl: async (_url, init) => {
+      requestBody = init.body;
+      return new Response(JSON.stringify({ data: { products: {
+        totalCount: 84, count: 2, resultList: [
+          { id: "1", adId: "900100", advertiserId: "8024378", title: "E-bike model A", googleProductCategoryIds: [123, 456], targetCountry: "DE" },
+          { id: "2", adId: "900100", advertiserId: "8024378", title: "E-bike model B", googleProductCategoryIds: [123], targetCountry: "DE" },
+        ],
+      } } }), { status: 200 });
+    },
+  };
+  const result = await discoverCjFeedCategories(opts);
+  const query = JSON.parse(requestBody).query;
+  assert.match(query, /adIds: \["900100"\]/);
+  assert.match(query, /targetCountry: "DE"/);
+  assert.doesNotMatch(query, /googleProductCategoryIds:/);
+  assert.doesNotMatch(query, /linkCode/);
+  assert.deepEqual(result.categories.map((item) => [item.sourceCategoryId, item.productCountInSample]), [["123", 2], ["456", 1]]);
+  assert.equal(result.categories[0].sampleProductTitles[0], "E-bike model A");
+  assert.equal(result.totalFeedProducts, 84);
+  assert.equal(result.databaseWritesPerformed, false);
+  assert.equal(result.trackingClicksGenerated, false);
+  assert.equal(result.publicationPerformed, false);
+});
+
+test("rejects invalid discovery inputs before contacting CJ", async () => {
+  let called = false;
+  await assert.rejects(discoverCjFeedCategories({
+    token: "test-token", feedId: "bad", advertiserId: "8024378", targetCountry: "DE",
+    fetchImpl: async () => { called = true; return new Response("{}", { status: 200 }); },
+  }), /numeric identifiers/);
+  assert.equal(called, false);
 });
