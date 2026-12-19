@@ -2,6 +2,42 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 
+const APPROVED_CATEGORY_SLUGS = new Set([
+  "fashion",
+  "shoes",
+  "bags-and-luggage",
+  "jewelry-and-watches",
+  "fashion-accessories",
+  "beauty-and-personal-care",
+  "home-and-living",
+  "home-decor",
+  "furniture",
+  "kitchen-and-dining",
+  "bedding-and-bath",
+  "home-storage-and-organization",
+  "home-appliances",
+  "lighting",
+  "garden-and-outdoor-living",
+  "consumer-electronics",
+  "computers-and-accessories",
+  "phones-and-accessories",
+  "audio-and-headphones",
+  "cameras-and-photography",
+  "office-supplies",
+  "stationery-and-school-supplies",
+  "books-and-media",
+  "toys-and-games",
+  "educational-products",
+  "baby-and-child-care",
+  "sports-and-fitness",
+  "outdoor-recreation",
+  "musical-instruments",
+  "arts-and-crafts",
+  "pet-supplies",
+  "automotive-accessories",
+  "packaged-food-and-pantry"
+]);
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://godfirstdeals.com",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -53,7 +89,7 @@ Deno.serve(async (req: Request) => {
       db.from("countries").select("code,name,currency_code")
         .eq("is_active", true).order("name"),
       db.from("affiliate_program_terms").select("affiliate_program_id,verification_status,source_url,reviewed_at,expires_at,terms_data"),
-      db.from("categories").select("id,slug").eq("is_active", true).order("slug"),
+      db.from("categories").select("id,slug").eq("is_active", true).in("slug", [...APPROVED_CATEGORY_SLUGS]).order("slug"),
       db.from("affiliate_category_mappings").select("id,network,affiliate_program_id,feed_id,source_category_id,source_category_name,google_product_category_id,site_category_id,mapping_status,evidence_url,verified_at").eq("network", "cj").order("source_category_name"),
     ]);
     if (programs.error || requests.error || countries.error || programTerms.error || categories.error || categoryMappings.error) return json({ error: "Unable to load CJ connector registration records, advertiser terms, markets and category mappings." }, 500);
@@ -115,7 +151,7 @@ Deno.serve(async (req: Request) => {
         !/^\d+$/.test(sourceCategoryId) || !sourceCategoryName ||
         !Number.isSafeInteger(googleCategoryId) || googleCategoryId < 0 ||
         sourceCategoryId !== String(googleCategoryId) || evidence?.protocol !== "https:" ||
-        !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(siteCategorySlug)) {
+        !APPROVED_CATEGORY_SLUGS.has(siteCategorySlug)) {
       return json({ error: "Provide the CJ programme/feed, numeric Google taxonomy ID, category name, an existing site category and an HTTPS evidence URL." }, 400);
     }
     const [{ data: program, error: programError }, { data: category, error: categoryError }] = await Promise.all([
